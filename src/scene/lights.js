@@ -1,55 +1,59 @@
 import * as THREE from 'three';
 
-export function createLights(scene) {
+/**
+ * Iluminación direccional calibrada para el lote oficial de 65.00 m × 15.00 m (943.75 m²)
+ * sincronizada con el Sky físico y el entorno IBL en Día, Atardecer y Noche.
+ */
+export function createLights(scene, environmentController) {
   const lightsGroup = new THREE.Group();
   lightsGroup.name = 'LightsGroup';
 
-  // 1. Luz Hemisférica (Luz de rebote ambiental cielo / suelo)
-  const hemiLight = new THREE.HemisphereLight(0xb1e1ff, 0x3b5323, 0.75);
-  hemiLight.position.set(0, 30, 0);
+  // 1. Luz Hemisférica (Rebote cielo / pasto)
+  const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x3b5323, 0.65);
+  hemiLight.position.set(0, 35, 0);
   lightsGroup.add(hemiLight);
 
-  // 2. Luz Solar Direccional Principal (con sombras suaves optimizadas)
-  const dirLight = new THREE.DirectionalLight(0xfff5e6, 1.4);
-  dirLight.position.set(18, 28, 16);
+  // 2. Luz Solar Direccional Principal cubriendo todo el lote de 65m × 15m
+  const dirLight = new THREE.DirectionalLight(0xfff5e6, 2.2);
+  dirLight.position.set(28, 38, 24);
   dirLight.castShadow = true;
-  // Optimización: 1024x1024 reduce el uso de memoria en un 75% y acelera drásticamente el renderizado
-  dirLight.shadow.mapSize.width = 1024;
-  dirLight.shadow.mapSize.height = 1024;
-  dirLight.shadow.camera.near = 0.5;
-  dirLight.shadow.camera.far = 70;
-  
-  // Límites ortográficos ajustados al lote de 20x18m (alta densidad de píxeles en sombras)
-  const d = 15;
-  dirLight.shadow.camera.left = -d;
-  dirLight.shadow.camera.right = d;
-  dirLight.shadow.camera.top = d;
-  dirLight.shadow.camera.bottom = -d;
-  dirLight.shadow.bias = -0.0005;
-  dirLight.shadow.normalBias = 0.02; // Evita el shadow acne y líneas oscuras en geometría
-  dirLight.shadow.radius = 2.0; // Sombra difusa natural
+
+  const isMobile = window.innerWidth <= 768;
+  dirLight.shadow.mapSize.width = isMobile ? 1024 : 2048;
+  dirLight.shadow.mapSize.height = isMobile ? 1024 : 2048;
+  dirLight.shadow.camera.near = 1;
+  dirLight.shadow.camera.far = 135;
+
+  // Frustum amplio para cubrir los 65 metros de largo + árboles cercanos
+  dirLight.shadow.camera.left = -42;
+  dirLight.shadow.camera.right = 42;
+  dirLight.shadow.camera.top = 24;
+  dirLight.shadow.camera.bottom = -24;
+  dirLight.shadow.bias = -0.0004;
+  dirLight.shadow.normalBias = 0.03;
+  dirLight.shadow.radius = 2.0;
   lightsGroup.add(dirLight);
 
-  // 3. Luz de Relleno Secundaria (Ambiental suave)
-  const ambientLight = new THREE.AmbientLight(0xffffff, 0.28);
+  // 3. Luz Ambiental sutil
+  const ambientLight = new THREE.AmbientLight(0xffffff, 0.22);
   lightsGroup.add(ambientLight);
 
   // 4. Bóveda de Estrellas para el Modo Noche
   const starsGeo = new THREE.BufferGeometry();
-  const starsCount = 420;
+  const starsCount = 520;
   const starPositions = new Float32Array(starsCount * 3);
   for (let i = 0; i < starsCount; i++) {
-    const r = 75 + Math.random() * 30;
+    const r = 110 + Math.random() * 45;
     const theta = Math.random() * Math.PI * 2;
-    const phi = Math.random() * (Math.PI * 0.44); // Bóveda superior
+    const phi = Math.random() * (Math.PI * 0.44);
     starPositions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-    starPositions[i * 3 + 1] = r * Math.cos(phi) + 2;
+    starPositions[i * 3 + 1] = r * Math.cos(phi) + 4;
     starPositions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
   }
   starsGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
   const starsMat = new THREE.PointsMaterial({
     color: 0xffffff,
-    size: 1.1,
+    size: 1.2,
     transparent: true,
     opacity: 0.0
   });
@@ -59,48 +63,50 @@ export function createLights(scene) {
 
   scene.add(lightsGroup);
 
-  // Controlador de Modos de Tiempo
   function setTimeMode(mode) {
+    if (environmentController) {
+      environmentController.updateSkyAndIBL(mode);
+    }
+
     if (mode === 'day') {
-      scene.background = new THREE.Color(0x87ceeb);
-      if (scene.fog) scene.fog.color = new THREE.Color(0xc6e4ff);
-      dirLight.color.setHex(0xfff5e6);
-      dirLight.intensity = 1.4;
-      dirLight.position.set(18, 28, 16);
-      hemiLight.color.setHex(0xb1e1ff);
+      scene.background = new THREE.Color(0x93c5fd);
+      scene.fog = new THREE.FogExp2(0xcbe5ff, 0.0042);
+      dirLight.color.setHex(0xfff6e8);
+      dirLight.intensity = 2.35;
+      dirLight.position.set(28, 38, 24);
+      hemiLight.color.setHex(0xdbeafe);
       hemiLight.groundColor.setHex(0x3b5323);
-      hemiLight.intensity = 0.75;
-      ambientLight.intensity = 0.28;
+      hemiLight.intensity = 0.65;
+      ambientLight.intensity = 0.22;
       starsMesh.visible = false;
       starsMat.opacity = 0.0;
     } else if (mode === 'sunset') {
-      scene.background = new THREE.Color(0x4a2238);
-      if (scene.fog) scene.fog.color = new THREE.Color(0x5a2d3c);
-      dirLight.color.setHex(0xff7722);
-      dirLight.intensity = 1.6;
-      dirLight.position.set(24, 9, 4);
-      hemiLight.color.setHex(0xf59e0b);
-      hemiLight.groundColor.setHex(0x451a03);
-      hemiLight.intensity = 0.55;
-      ambientLight.intensity = 0.2;
+      scene.background = new THREE.Color(0x52283a);
+      scene.fog = new THREE.FogExp2(0x7c3e45, 0.0055);
+      dirLight.color.setHex(0xff8c42);
+      dirLight.intensity = 2.1;
+      dirLight.position.set(42, 10, 12);
+      hemiLight.color.setHex(0xfbbf24);
+      hemiLight.groundColor.setHex(0x3f2310);
+      hemiLight.intensity = 0.5;
+      ambientLight.intensity = 0.16;
       starsMesh.visible = false;
       starsMat.opacity = 0.0;
     } else if (mode === 'night') {
-      scene.background = new THREE.Color(0x0a0e1a);
-      if (scene.fog) scene.fog.color = new THREE.Color(0x0a0e1a);
-      dirLight.color.setHex(0x38bdf8);
-      dirLight.intensity = 0.28;
-      dirLight.position.set(-10, 20, -10);
+      scene.background = new THREE.Color(0x060913);
+      scene.fog = new THREE.FogExp2(0x060913, 0.0072);
+      dirLight.color.setHex(0x60a5fa);
+      dirLight.intensity = 0.34;
+      dirLight.position.set(-22, 28, -18);
       hemiLight.color.setHex(0x1e293b);
-      hemiLight.groundColor.setHex(0x0f172a);
+      hemiLight.groundColor.setHex(0x0b1220);
       hemiLight.intensity = 0.35;
       ambientLight.intensity = 0.12;
       starsMesh.visible = true;
-      starsMat.opacity = 0.85;
+      starsMat.opacity = 0.9;
     }
   }
 
-  // Inicializar en modo Día
   setTimeMode('day');
 
   return { lightsGroup, setTimeMode };
