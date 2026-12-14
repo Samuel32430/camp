@@ -11,7 +11,8 @@ export function setupHUD({
   cotasController,
   zonesGroup,
   environmentController,
-  lightsController
+  lightsController,
+  cinematicController
 }) {
   const cameraAnim = {
     active: false,
@@ -296,6 +297,32 @@ export function setupHUD({
     btn.addEventListener('click', () => {
       if (btn.dataset.tab) openModalTab(btn.dataset.tab);
     });
+  });
+
+  // Video y Vuelo Dron
+  const btnDrone = document.getElementById('btn-drone-flight');
+  const btnCapture = document.getElementById('btn-capture-png');
+  const btnRecord = document.getElementById('btn-record-webm');
+
+  btnDrone?.addEventListener('click', () => {
+    cameraAnim.active = false;
+    cinematicController?.toggleDrone();
+  });
+  btnCapture?.addEventListener('click', () => cinematicController?.captureCleanPNG());
+  btnRecord?.addEventListener('click', () => {
+    cameraAnim.active = false;
+    cinematicController?.startVideoRecording();
+  });
+
+  cinematicController?.onStateChange((state) => {
+    if (btnDrone) {
+      btnDrone.classList.toggle('active', state === 'drone');
+      btnDrone.textContent = state === 'drone' ? 'Detener Vuelo Dron' : 'Vuelo Dron';
+    }
+    if (btnRecord) {
+      btnRecord.classList.toggle('active', state === 'recording');
+      btnRecord.textContent = state === 'recording' ? 'Grabando (14s)...' : 'Grabar Video';
+    }
   });
 
   return { updateCameraAnimation, transitionTo, showInspector, openModalTab, closeModal };
