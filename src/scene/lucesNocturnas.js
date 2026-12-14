@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { getWoodMaterial } from './materials.js';
+import { getWoodMaterial } from '../models/materials.js';
 
 /**
  * Iluminación Nocturna independiente del toldo (eliminado).

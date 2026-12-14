@@ -1,130 +1,204 @@
 import * as THREE from 'three';
 
 /**
- * Cotas técnicas y etiquetas flotantes nítidas para el terreno exacto de 20.00m x 18.00m (360 m²).
+ * Cotas técnicas dinámicas y etiquetas flotantes para el polígono oficial
+ * de 943.75 m² (65.00 × 15.00 m con recorte de 12.50 × 2.50 m) y acceso de 12.00 m.
  */
 export function createCotas(scene) {
   const cotasGroup = new THREE.Group();
   cotasGroup.name = 'CotasGroup';
 
-  const lineMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, linewidth: 2 });
+  const lineMat = new THREE.LineBasicMaterial({ color: 0x38bdf8 });
+  const accessMat = new THREE.LineBasicMaterial({ color: 0x22c55e });
+  let rotulosVisible = true;
 
   function createTextSprite(text, subtext = '', color = '#38bdf8') {
     const canvas = document.createElement('canvas');
-    canvas.width = 512;
+    canvas.width = 560;
     canvas.height = 160;
     const ctx = canvas.getContext('2d');
 
-    ctx.fillStyle = 'rgba(11, 15, 23, 0.88)';
+    ctx.fillStyle = 'rgba(11, 15, 23, 0.90)';
     ctx.strokeStyle = color;
     ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.roundRect(10, 10, 492, 140, 24);
+    ctx.roundRect(8, 8, 544, 144, 24);
     ctx.fill();
     ctx.stroke();
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 44px "Plus Jakarta Sans", sans-serif';
+    ctx.font = 'bold 40px "Plus Jakarta Sans", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(text, 256, 75);
+    ctx.fillText(text, 280, 72);
 
     if (subtext) {
       ctx.fillStyle = color;
-      ctx.font = '600 28px "JetBrains Mono", monospace';
-      ctx.fillText(subtext, 256, 120);
+      ctx.font = '600 26px "JetBrains Mono", monospace';
+      ctx.fillText(subtext, 280, 118);
     }
 
     const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
     texture.minFilter = THREE.LinearFilter;
     const spriteMat = new THREE.SpriteMaterial({ map: texture, transparent: true });
     const sprite = new THREE.Sprite(spriteMat);
-    sprite.scale.set(3.4, 1.05, 1);
+    sprite.scale.set(4.8, 1.35, 1);
+    sprite.visible = rotulosVisible;
     return sprite;
   }
 
-  function drawDimensionLine(start, end, label, sublabel = '') {
+  function drawDimensionLine(start, end, label, sublabel = '', color = '#38bdf8', mat = lineMat) {
     const dGroup = new THREE.Group();
-
-    const lineGeo = new THREE.BufferGeometry().setFromPoints([start, end]);
-    const line = new THREE.Line(lineGeo, lineMat);
-    dGroup.add(line);
+    dGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([start, end]), mat));
 
     const dir = new THREE.Vector3().subVectors(end, start).normalize();
-    const perp = new THREE.Vector3(-dir.z, 0, dir.x).multiplyScalar(0.4);
+    const perp = new THREE.Vector3(-dir.z, 0, dir.x).multiplyScalar(0.5);
 
-    const tick1Geo = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3().addVectors(start, perp),
-      new THREE.Vector3().subVectors(start, perp)
-    ]);
-    dGroup.add(new THREE.Line(tick1Geo, lineMat));
+    dGroup.add(new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3().addVectors(start, perp),
+        new THREE.Vector3().subVectors(start, perp)
+      ]),
+      mat
+    ));
 
-    const tick2Geo = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3().addVectors(end, perp),
-      new THREE.Vector3().subVectors(end, perp)
-    ]);
-    dGroup.add(new THREE.Line(tick2Geo, lineMat));
+    dGroup.add(new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3().addVectors(end, perp),
+        new THREE.Vector3().subVectors(end, perp)
+      ]),
+      mat
+    ));
 
-    const midPoint = new THREE.Vector3().addVectors(start, end).multiplyScalar(0.5);
-    const sprite = createTextSprite(label, sublabel);
-    sprite.position.copy(midPoint);
-    sprite.position.y += 0.8;
+    const mid = new THREE.Vector3().addVectors(start, end).multiplyScalar(0.5);
+    const sprite = createTextSprite(label, sublabel, color);
+    sprite.position.copy(mid);
+    sprite.position.y += 1.2;
     dGroup.add(sprite);
-
     return dGroup;
   }
 
-  // 1. COTA FRONTERA TOTAL (20.00 m en Z = +9.8m)
-  const cotaFront = drawDimensionLine(
-    new THREE.Vector3(-10, 0.2, 9.8),
-    new THREE.Vector3(10, 0.2, 9.8),
-    'FRONTERA: 20.00 m',
-    'Ancho Total Calculado'
-  );
-  cotasGroup.add(cotaFront);
+  function clearCotas() {
+    while (cotasGroup.children.length > 0) {
+      const child = cotasGroup.children[0];
+      cotasGroup.remove(child);
+      child.traverse(obj => {
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material && obj.material !== lineMat && obj.material !== accessMat) {
+          if (obj.material.map) obj.material.map.dispose();
+          obj.material.dispose();
+        }
+      });
+    }
+  }
 
-  // 2. COTA PROFUNDIDAD TOTAL (18.00 m en X = -10.8m)
-  const cotaDepth = drawDimensionLine(
-    new THREE.Vector3(-10.8, 0.2, 9.0),
-    new THREE.Vector3(-10.8, 0.2, -9.0),
-    'PROFUNDIDAD: 18.00 m',
-    'Área: 360.00 m²'
-  );
-  cotasGroup.add(cotaDepth);
+  function updateCotasLayout(layoutConfig) {
+    clearCotas();
 
-  // 3. ETIQUETA PASADIZO HORIZONTAL (1.50 m en Z = -5.8m)
-  const pasadizoHoriz = drawDimensionLine(
-    new THREE.Vector3(1.0, 0.2, -5.05),
-    new THREE.Vector3(1.0, 0.2, -6.55),
-    'PASADIZO: 1.50 m'
-  );
-  cotasGroup.add(pasadizoHoriz);
+    // 1. Largo Superior Total: 65.00 m
+    cotasGroup.add(drawDimensionLine(
+      new THREE.Vector3(-32.5, 0.25, -8.8),
+      new THREE.Vector3( 32.5, 0.25, -8.8),
+      'LARGO TOTAL: 65.00 m',
+      '26 módulos × 2.50 m'
+    ));
 
-  // 4. ETIQUETA PATIO CENTRAL (6.80 m de ancho libre)
-  const patioLabel = createTextSprite('PATIO FORMACIÓN', '6.80 m de ancho libre', '#10b981');
-  patioLabel.position.set(0, 0.6, -0.5);
-  patioLabel.scale.set(3.6, 1.15, 1);
-  cotasGroup.add(patioLabel);
+    // 2. Ancho Izquierdo: 15.00 m
+    cotasGroup.add(drawDimensionLine(
+      new THREE.Vector3(-34.2, 0.25, -7.5),
+      new THREE.Vector3(-34.2, 0.25,  7.5),
+      'ANCHO IZQ: 15.00 m',
+      '6 módulos × 2.50 m'
+    ));
 
-  // 5. COTA PASADIZO VERTICAL (1.50 m)
-  const cotaPasilloVert = drawDimensionLine(
-    new THREE.Vector3(-7.55, 0.2, 2.5),
-    new THREE.Vector3(-6.05, 0.2, 2.5),
-    'PASADIZO: 1.50 m'
-  );
-  cotasGroup.add(cotaPasilloVert);
+    // 3. Largo Inferior Principal: 52.50 m
+    cotasGroup.add(drawDimensionLine(
+      new THREE.Vector3(-32.5, 0.25, 8.8),
+      new THREE.Vector3( 20.0, 0.25, 8.8),
+      'TRAMO INF: 52.50 m',
+      'Área Oficial: 943.75 m² · 151 Pers.'
+    ));
 
-  // 6. ETIQUETA MÓDULO CARPA (2.40m x 2.75m = 6.6 m²)
-  const tentLabel = createTextSprite('MÓDULO CARPA: 6.6 m²', '2.40 m × 2.75 m (Cuerpo 2.25 × 2.40m)', '#f59e0b');
-  tentLabel.position.set(-6.8, 0.5, -3.5);
-  tentLabel.scale.set(4.0, 1.2, 1);
-  cotasGroup.add(tentLabel);
+    // 4. Ancho Derecho: 12.50 m
+    cotasGroup.add(drawDimensionLine(
+      new THREE.Vector3(34.2, 0.25, -7.5),
+      new THREE.Vector3(34.2, 0.25,  5.0),
+      'ANCHO DER: 12.50 m',
+      '5 módulos × 2.50 m'
+    ));
 
-  // 7. ETIQUETA FILA DEL FONDO (8 carpas)
-  const fondoLabel = createTextSprite('FILA FONDO: 8 CARPAS', '4 Varones + 4 Mujeres (20m / 2.5m)', '#38bdf8');
-  fondoLabel.position.set(0, 0.6, -8.6);
-  fondoLabel.scale.set(4.2, 1.25, 1);
-  cotasGroup.add(fondoLabel);
+    // 5. Recorte esquina inferior derecha (12.50 m × 2.50 m)
+    cotasGroup.add(drawDimensionLine(
+      new THREE.Vector3(20.0, 0.25, 6.25),
+      new THREE.Vector3(32.5, 0.25, 6.25),
+      'RECORTE: 12.50 × 2.50 m',
+      '-31.25 m² (-5 módulos)',
+      '#f59e0b',
+      lineMat
+    ));
+
+    // 6. Línea de Acceso Oficial de 12.00 m según el escenario activo
+    if (layoutConfig?.id === 'opt1') {
+      cotasGroup.add(drawDimensionLine(
+        new THREE.Vector3(-33.1, 0.35, -6.0),
+        new THREE.Vector3(-33.1, 0.35,  6.0),
+        'ACCESO OFICIAL: 12.00 m',
+        'Opción 1 · Raya Azul PDF',
+        '#22c55e',
+        accessMat
+      ));
+    } else if (layoutConfig?.id === 'opt2') {
+      cotasGroup.add(drawDimensionLine(
+        new THREE.Vector3(20.25, 0.35, 5.45),
+        new THREE.Vector3(32.25, 0.35, 5.45),
+        'ACCESO OFICIAL: 12.00 m',
+        'Opción 2 · Base Bloque 12.5×12.5',
+        '#22c55e',
+        accessMat
+      ));
+    } else if (layoutConfig?.id === 'opt3') {
+      cotasGroup.add(drawDimensionLine(
+        new THREE.Vector3(33.1, 0.35, -7.25),
+        new THREE.Vector3(33.1, 0.35,  4.75),
+        'ACCESO OFICIAL: 12.00 m',
+        'Opción 3 · Costado Derecho',
+        '#22c55e',
+        accessMat
+      ));
+    }
+
+    // 7. Rótulo de Patio de Formación
+    if (layoutConfig?.formacion) {
+      const f = layoutConfig.formacion;
+      const patioLabel = createTextSprite(
+        'PATIO DE FORMACIÓN',
+        `${f.w.toFixed(1)} m × ${f.d.toFixed(1)} m · Mirando a Portada`,
+        '#10b981'
+      );
+      patioLabel.position.set(f.x, 1.8, f.z);
+      cotasGroup.add(patioLabel);
+    }
+
+    // 8. Rótulo de Carpa estándar 3.00 × 2.00 m
+    if (layoutConfig?.carpas?.length) {
+      const sample = layoutConfig.carpas[0];
+      const tentLabel = createTextSprite(
+        'CARPA: 3.00 × 2.00 m',
+        '39 Carpas · 14 Tendederos compartidos',
+        '#f59e0b'
+      );
+      tentLabel.position.set(sample.pos[0] + 1.5, 2.35, sample.pos[2]);
+      cotasGroup.add(tentLabel);
+    }
+  }
+
+  function setRotulosVisible(visible) {
+    rotulosVisible = visible;
+    cotasGroup.traverse(child => {
+      if (child.isSprite) child.visible = visible;
+    });
+  }
 
   scene.add(cotasGroup);
-  return { cotasGroup };
+  return { cotasGroup, updateCotasLayout, setRotulosVisible };
 }
