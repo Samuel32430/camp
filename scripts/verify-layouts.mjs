@@ -3,11 +3,15 @@ import { getOption2Layout } from '../src/layouts/option2BottomRight.js';
 import { getOption3Layout } from '../src/layouts/option3Right.js';
 
 /**
- * Script de verificación matemática de las 3 distribuciones:
- * - Valida conteo exacto: 39 carpas (15 Varones, 17 Mujeres, 7 Directiva), 14 tendederos (7V + 7M) y 4 servicios.
- * - Valida que las 4 esquinas de cada objeto (rotado) queden 100% dentro del polígono de 943.75 m².
- * - Valida mediante SAT (Separating Axis Theorem) 2D que haya CERO colisiones/solapamientos entre objetos.
+ * Verificación matemática estricta de las 3 distribuciones:
+ * - 39 carpas (15 Varones, 17 Mujeres, 7 Directiva), 14 tendederos (7V + 7M) y 3 servicios (sin Seguridad).
+ * - 100% dentro del polígono de 943.75 m².
+ * - CERO solapamientos (SAT 2D).
+ * - Orden estricto de clases desde la portada hacia el fondo:
+ *   Compañero -> Explorador -> Pionero -> Excursionista -> Guía.
  */
+
+const CLASS_ORDER = ['compañero', 'explorador', 'pionero', 'excursionista', 'guia'];
 
 function isInsideLot(x, z, margin = 0) {
   if (x < -32.5 + margin || x > 32.5 - margin) return false;
@@ -75,7 +79,26 @@ function verifyLayout(layout) {
   if (directiva.length !== 7) errors.push(`Directiva=${directiva.length} (esperado 7)`);
   if (tendV.length !== 7) errors.push(`Tendederos Varones=${tendV.length} (esperado 7)`);
   if (tendM.length !== 7) errors.push(`Tendederos Mujeres=${tendM.length} (esperado 7)`);
-  if (layout.servicios.length !== 4) errors.push(`Servicios=${layout.servicios.length} (esperado 4)`);
+
+  if (layout.servicios.length !== 3) errors.push(`Servicios=${layout.servicios.length} (esperado 3)`);
+  if (layout.servicios.some(s => s.kind === 'seguridad')) {
+    errors.push('Seguridad aún presente (debe estar eliminada)');
+  }
+
+  // Verificar orden estricto de clases desde la portada hacia el fondo
+  // Opción 1 entra por -X (progreso = +x); Opción 2 y 3 entran por +X (progreso = -x)
+  const dir = layout.id === 'opt1' ? 1 : -1;
+  for (const [sectorLabel, list] of [['Varones', varones], ['Mujeres', mujeres]]) {
+    for (let k = 0; k < CLASS_ORDER.length - 1; k++) {
+      const cA = CLASS_ORDER[k];
+      const cB = CLASS_ORDER[k + 1];
+      const maxA = Math.max(...list.filter(c => c.clase === cA).map(c => c.pos[0] * dir));
+      const minB = Math.min(...list.filter(c => c.clase === cB).map(c => c.pos[0] * dir));
+      if (maxA > minB + 0.01) {
+        errors.push(`ORDEN CLASES (${sectorLabel}): ${cA} (${maxA.toFixed(2)}) debe ir antes que ${cB} (${minB.toFixed(2)})`);
+      }
+    }
+  }
 
   const boxes = [];
   layout.carpas.forEach(c => {
@@ -97,7 +120,6 @@ function verifyLayout(layout) {
     });
   });
 
-  // Verificar límites del polígono de 943.75 m²
   for (const b of boxes) {
     for (const c of b.obb.corners) {
       if (!isInsideLot(c.x, c.z, 0.08)) {
@@ -106,7 +128,6 @@ function verifyLayout(layout) {
     }
   }
 
-  // Verificar colisiones entre pares
   for (let i = 0; i < boxes.length; i++) {
     for (let j = i + 1; j < boxes.length; j++) {
       if (obbOverlaps(boxes[i].obb, boxes[j].obb)) {
@@ -124,7 +145,7 @@ let allOk = true;
 for (const l of layouts) {
   const errs = verifyLayout(l);
   if (errs.length === 0) {
-    console.log(`[PASS] ${l.label} -> 39 carpas, 14 tendederos, 4 servicios, 0 solapamientos, 100% dentro de 943.75m2`);
+    console.log(`[PASS] ${l.label} -> 39 carpas, 14 tendederos, 3 servicios (sin seguridad), orden estricto Compañero->Guía, 0 solapamientos`);
   } else {
     allOk = false;
     console.error(`[FAIL] ${l.label}:`);

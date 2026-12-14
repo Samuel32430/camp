@@ -94,7 +94,7 @@ export function createCercoPerimetral(entrance) {
 
     // Si esta es la arista donde va la portada, dividir en tramo izquierdo y derecho
     if (entrance && entrance.edgeIndex === i) {
-      const halfOpen = (entrance.openingWidth || 10.6) / 2;
+      const halfOpen = (entrance.openingWidth || 12.0) / 2;
       const centerDist = edgeLen * (entrance.centerRatio ?? 0.5);
       const gapStart = Math.max(0.5, centerDist - halfOpen);
       const gapEnd = Math.min(edgeLen - 0.5, centerDist + halfOpen);

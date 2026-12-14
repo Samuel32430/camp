@@ -8,7 +8,6 @@ import { createCarpa } from '../models/carpa.js';
 import { createTendederoZapatero } from '../models/tendederoZapatero.js';
 import {
   createTopico,
-  createSeguridad,
   createLogistica,
   createComunicaciones
 } from '../models/serviciosFrontis.js';
@@ -78,12 +77,11 @@ export function createLayoutManager({
     const cercoGroup = createCercoPerimetral(activeConfig.entrance);
     dynamicRoot.add(cercoGroup);
 
-    // 4. Servicios amplios (Seguridad, Tópico/Salud, Logística, Comunicaciones)
+    // 4. Servicios amplios (Tópico/Salud, Logística, Comunicaciones — sin puesto de Seguridad)
     const serviciosGroup = new THREE.Group();
     serviciosGroup.name = 'ServiciosGroup';
     const serviceBuilders = {
       topico: createTopico,
-      seguridad: createSeguridad,
       logistica: createLogistica,
       comunicaciones: createComunicaciones
     };
