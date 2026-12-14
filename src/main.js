@@ -11,6 +11,7 @@ import { updateBanderas } from './models/banderas.js';
 import { createLayoutManager } from './layouts/layoutManager.js';
 import { createCotas } from './ui/cotas.js';
 import { setupHUD } from './ui/hud.js';
+import { createCinematicCamera } from './ui/cinematicCamera.js';
 
 // ==========================================
 // 1. INICIALIZACIÓN DE ESCENA Y RENDERER
@@ -97,6 +98,14 @@ lightsController.setTimeMode = (mode) => {
   postProcessing.setTimeMode(mode);
 };
 
+const cinematicController = createCinematicCamera({
+  camera,
+  controls,
+  renderer,
+  layoutManager,
+  renderFrame: () => postProcessing.render()
+});
+
 // ==========================================
 // 4. INTERFAZ HUD E INSPECTOR RAYCASTER
 // ==========================================
@@ -107,7 +116,8 @@ const hud = setupHUD({
   cotasController,
   zonesGroup: terrainController.zonesGroup,
   environmentController,
-  lightsController
+  lightsController,
+  cinematicController
 });
 
 const raycaster = new THREE.Raycaster();
@@ -166,6 +176,7 @@ function animate() {
   updateBanderas(nowSec);
 
   hud.updateCameraAnimation(performance.now());
+  cinematicController.update(performance.now());
   controls.update();
   postProcessing.render();
 }
