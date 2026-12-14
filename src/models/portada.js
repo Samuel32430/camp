@@ -1,457 +1,500 @@
 import * as THREE from 'three';
+import { getWoodMaterial, getRopeMaterial, getCanvasMaterial } from './materials.js';
+import { createBanderasPortada, ORION_COLORS } from './banderas.js';
+
+export const PORTADA_SPECS = {
+  palosTripodesLargo: '3.50 m',
+  palosTripodesD: '10–12 cm',
+  cantTripodesPrincipales: 2,
+  paloLargoSpan: '5.00 m',
+  paloLargoTotal: '5.80 m',
+  alturaPortada: '3.05 m (mástiles izamiento 5.10 m)',
+  mastilesIzamiento: '2 unidades amarradas al palo largo (5.00 m)',
+  banderines: '1 sola fila de banderines Perú bajo el travesaño',
+  bannersCulturales: '4 paneles triangulares (Marinera, Chavín, Moche Totora, Moche Huaco)',
+  bannersTripodes: 'Izq: Orión/APCE/UPN (Azul-Verde) · Der: PERÚ (Rojo-Blanco)'
+};
+
+const bannerTextureLoader = new THREE.TextureLoader();
+
+function addPoleBetween(parent, p1, p2, rTop, rBottom, mat) {
+  const dir = new THREE.Vector3().subVectors(p2, p1);
+  const len = dir.length();
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBottom, len, 10), mat);
+  mesh.position.copy(p1).add(p2).multiplyScalar(0.5);
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+function addLashing(parent, pos, radius = 0.11, mat) {
+  const group = new THREE.Group();
+  group.position.copy(pos);
+  for (let i = 0; i < 3; i++) {
+    const t = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.016, 6, 12), mat);
+    t.rotation.set(i * 0.55, i * 0.85, 0);
+    group.add(t);
+  }
+  parent.add(group);
+}
 
 /**
- * Portada pionera de troncos con amarres sin pozos y cerco SOLO en el frontis
- * para el terreno de 20.00m de ancho en Z = +8.95m.
- *
- * COLORES CLUB ORIÓN: Azul #1a3a8f | Verde #1a7a3f | Amarillo #f5c518 | Blanco #ffffff
- * ALTURA MÁXIMA PORTADA: 3.00 m
+ * Crea un trípode realista de 3 palos inclinados hacia un vértice común.
  */
+function createTripodStructure(cx, cz, apexHeight, legSpread, poleRadius, yaw = 0, woodMat, ropeMat) {
+  const tripod = new THREE.Group();
+  tripod.position.set(cx, 0, cz);
+  tripod.rotation.y = yaw;
 
-// ── Paleta Club Orión ────────────────────────────────────────────────────────
-export const ORION_COLORS = {
-  azul:     0x1a3a8f,
-  verde:    0x1a7a3f,
-  amarillo: 0xf5c518,
-  blanco:   0xffffff,
-};
+  // 2 patas frontales (+Z) para enmarcar el banner triangular y 1 pata trasera (-Z)
+  const apex = new THREE.Vector3(0, apexHeight, 0);
+  const legs = [
+    new THREE.Vector3(-legSpread * 0.72, 0, legSpread * 0.48),
+    new THREE.Vector3( legSpread * 0.72, 0, legSpread * 0.48),
+    new THREE.Vector3(0, 0, -legSpread * 0.85)
+  ];
 
-// ── Especificaciones técnicas (editables para la presentación) ───────────────
-export const PORTADA_SPECS = {
-  // Trípodes principales
-  palosTripodesLargo:   '3.50 m',
-  palosTripodesD:       '10–12 cm',
-  cantTripodesTotal:    6,            // 2 trípodes laterales × 3 palos
-
-  // Palos diagonales cruzados en "X"
-  palosDiagonalesLargo: '3.00 m',
-  palosDiagonalesD:     '10–12 cm',
-  cantDiagonales:       2,
-
-  // Mástiles integrados para banderas
-  mastilesLargo:        '3.50 m',
-  mastilesD:            '8–10 cm',
-  cantMastiles:         2,
-
-  // Travesaño superior
-  travesañoLargo:       '6.00 m',
-  travesañoD:           '10–12 cm',
-  cantTravesaño:        1,
-
-  // Cerco frontal (estacas)
-  estacasLargo:         '1.20 m',
-  estacasD:             '3–4 cm',
-  cantEstacas:          12,
-
-  // Driza portada (amarres de trípodes, diagonales y travesaño)
-  drizaPortadaTotal:    '25 m',
-  drizaPortadaD:        '6–8 mm',
-
-  // Driza cerco (3 niveles × 2 tramos)
-  drizaCercoTotal:      '≈ 30 m',
-  drizaCercoD:          '4–6 mm',
-
-  // Medidas generales
-  anchoPortada:         '5.20 m',
-  alturaPortada:        '3.00 m',
-  anchoCerco:           '7.20 m (cada lado)',
-};
-
-export function createPortadaYCercado() {
-  const group = new THREE.Group();
-  group.name = 'PortadaYCercado';
-
-  const woodMat = new THREE.MeshStandardMaterial({
-    color: 0x854d0e,
-    roughness: 0.85,
-    metalness: 0.05
+  legs.forEach(foot => {
+    // Prolongar el palo 0.25 m pasado el cruce para aspecto pionero real
+    const dir = new THREE.Vector3().subVectors(apex, foot).normalize();
+    const topTip = apex.clone().addScaledVector(dir, 0.28);
+    addPoleBetween(tripod, foot, topTip, poleRadius * 0.82, poleRadius, woodMat);
   });
 
-  const ropeMat = new THREE.MeshStandardMaterial({
-    color: 0xfef08a,
-    roughness: 0.9
+  addLashing(tripod, apex, poleRadius * 2.1, ropeMat);
+
+  return { tripod, legs, apex };
+}
+
+/**
+ * Crea una malla triangular exacta entre 3 puntos en espacio local del trípode
+ * con UVs ajustadas para recortar márgenes blancos de los JPG culturales.
+ */
+function createTriangularBannerMesh(pTop, pLeft, pRight, texture, doubleSide = true) {
+  // Desplazar levemente hacia +Z local para quedar delante de los palos
+  const positions = new Float32Array([
+    pTop.x, pTop.y, pTop.z,
+    pLeft.x, pLeft.y, pLeft.z,
+    pRight.x, pRight.y, pRight.z
+  ]);
+
+  const uvs = new Float32Array([
+    0.50, 0.945,
+    0.045, 0.035,
+    0.955, 0.035
+  ]);
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.computeVertexNormals();
+
+  const mat = new THREE.MeshStandardMaterial({
+    map: texture,
+    roughness: 0.78,
+    metalness: 0.02,
+    side: doubleSide ? THREE.DoubleSide : THREE.FrontSide
   });
 
-  // ==============================================================
-  // 1. PORTADA (Centro frontal: X = -2.6 a +2.6, Z = +8.95)
-  //    Altura máxima: 3.00 m
-  // ==============================================================
-  const portadaGroup = new THREE.Group();
-  portadaGroup.position.set(0, 0, 8.95);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.castShadow = true;
+  return mesh;
+}
 
-  // Altura ajustada al máximo de 3.00 m
-  const tripodH = 2.80;   // altura útil del trípode (viga queda en ~3.00 m)
-  const logR    = 0.07;
+/**
+ * Genera textura triangular procedural nítida para los banners frontales
+ * de los 2 trípodes principales (Orión/APCE/UPN a la izq., PERÚ a la der.).
+ */
+function createMainTripodBannerTexture(side) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 768;
+  canvas.height = 1024;
+  const ctx = canvas.getContext('2d');
 
-  function createPioneerTripod(xOffset) {
-    const tGroup = new THREE.Group();
-    tGroup.position.x = xOffset;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, 768, 1024);
 
-    const legLen  = tripodH + 0.3;
-    const legGeo  = new THREE.CylinderGeometry(logR, logR * 1.1, legLen, 8);
-    const spreadZ = 0.55;
-    const spreadX = 0.40;
+  if (side === 'left') {
+    // Fondo dividido azul y verde Club Orión
+    const grad = ctx.createLinearGradient(0, 0, 768, 1024);
+    grad.addColorStop(0, '#1a3a8f');
+    grad.addColorStop(0.55, '#134e6f');
+    grad.addColorStop(1, '#1a7a3f');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 768, 1024);
 
-    const leg1 = new THREE.Mesh(legGeo, woodMat);
-    leg1.position.set(-spreadX, legLen / 2, spreadZ);
-    leg1.rotation.set(0.18, 0, -0.14);
-    leg1.castShadow = true;
-    tGroup.add(leg1);
+    // Franja diagonal verde/dorada decorativa
+    ctx.fillStyle = 'rgba(245, 197, 24, 0.18)';
+    ctx.beginPath();
+    ctx.moveTo(384, 90);
+    ctx.lineTo(720, 990);
+    ctx.lineTo(48, 990);
+    ctx.closePath();
+    ctx.fill();
 
-    const leg2 = new THREE.Mesh(legGeo, woodMat);
-    leg2.position.set(spreadX, legLen / 2, spreadZ);
-    leg2.rotation.set(0.18, 0, 0.14);
-    leg2.castShadow = true;
-    tGroup.add(leg2);
+    // Borde de cuerda interior en el triángulo
+    ctx.strokeStyle = '#e7cfa0';
+    ctx.lineWidth = 18;
+    ctx.beginPath();
+    ctx.moveTo(384, 56);
+    ctx.lineTo(728, 986);
+    ctx.lineTo(40, 986);
+    ctx.closePath();
+    ctx.stroke();
 
-    const leg3 = new THREE.Mesh(legGeo, woodMat);
-    leg3.position.set(0, legLen / 2, -spreadZ);
-    leg3.rotation.set(-0.24, 0, 0);
-    leg3.castShadow = true;
-    tGroup.add(leg3);
+    ctx.fillStyle = '#f5c518';
+    ctx.font = '800 54px "Plus Jakarta Sans", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('CLUB', 384, 435);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 84px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText('ORIÓN', 384, 520);
 
-    // Amarre superior (nudo)
-    const knot = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.04, 8, 16), ropeMat);
-    knot.position.set(0, tripodH - 0.05, 0);
-    knot.rotation.x = Math.PI / 2;
-    tGroup.add(knot);
-
-    return tGroup;
-  }
-
-  // ── Función para crear un tronco entre dos puntos 3D ──────────────────────
-  function createPioneerLogBetweenPoints(p1, p2, radius = 0.065, material = woodMat) {
-    const dir = new THREE.Vector3().subVectors(p2, p1);
-    const len = dir.length();
-    const geo = new THREE.CylinderGeometry(radius * 0.9, radius * 1.05, len, 8);
-    const mesh = new THREE.Mesh(geo, material);
-    const mid = new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5);
-    mesh.position.copy(mid);
-
-    const up = new THREE.Vector3(0, 1, 0);
-    const quat = new THREE.Quaternion().setFromUnitVectors(up, dir.clone().normalize());
-    mesh.quaternion.copy(quat);
-    mesh.castShadow = true;
-    return mesh;
-  }
-
-  // 2 Trípodes principales en los laterales (Izquierdo y Derecho)
-  // Sin trípode central, dejando el ingreso central expedito
-  portadaGroup.add(createPioneerTripod(-2.6));
-  portadaGroup.add(createPioneerTripod(2.6));
-
-  // Viga travesaño horizontal superior (5.8 m de largo a 2.65 m de altura)
-  const beamGeo = new THREE.CylinderGeometry(logR * 0.9, logR * 0.9, 5.8, 8);
-  const beam = new THREE.Mesh(beamGeo, woodMat);
-  beam.rotation.z = Math.PI / 2;
-  beam.position.set(0, tripodH - 0.15, 0);
-  beam.castShadow = true;
-  portadaGroup.add(beam);
-
-  // Amarres en cada trípode sobre la viga travesaño
-  for (const bx of [-2.6, 2.6]) {
-    const k = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.10, 0.22, 8), ropeMat);
-    k.rotation.z = Math.PI / 2;
-    k.position.set(bx, tripodH - 0.15, 0);
-    portadaGroup.add(k);
-  }
-
-  // ── Dos palos largos cruzados en diagonal ("X") formando el arco central superior ──
-  // Conectados desde la mitad del trípode (Y ≈ 1.45 m), cruzándose POR ENCIMA de la viga horizontal
-  // Diagonal 1: Nace en mitad del trípode izquierdo (-2.60, 1.45) y asciende hacia la derecha (+1.35, 4.35)
-  const diag1 = createPioneerLogBetweenPoints(
-    new THREE.Vector3(-2.60, 1.45, 0.05),
-    new THREE.Vector3( 1.35, 4.35, 0.05),
-    logR * 0.90
-  );
-  portadaGroup.add(diag1);
-
-  // Diagonal 2: Nace en mitad del trípode derecho (+2.60, 1.45) y asciende hacia la izquierda (-1.35, 4.35)
-  const diag2 = createPioneerLogBetweenPoints(
-    new THREE.Vector3( 2.60, 1.45, -0.05),
-    new THREE.Vector3(-1.35, 4.35, -0.05),
-    logR * 0.90
-  );
-  portadaGroup.add(diag2);
-
-  // Amarres de las diagonales a media altura de los trípodes
-  for (const tx of [-2.60, 2.60]) {
-    const kTripod = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.035, 8, 16), ropeMat);
-    kTripod.position.set(tx, 1.45, 0);
-    kTripod.rotation.y = Math.PI / 2;
-    portadaGroup.add(kTripod);
-  }
-
-  // Amarres donde las diagonales cruzan la viga horizontal superior (X ≈ ±0.97 m, Y = 2.65 m)
-  for (const kx of [-0.97, 0.97]) {
-    const kDiag = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.22, 8), ropeMat);
-    kDiag.rotation.z = Math.PI / 4 * (kx > 0 ? -1 : 1);
-    kDiag.position.set(kx, tripodH - 0.15, 0);
-    portadaGroup.add(kDiag);
-  }
-
-  // Amarre diagonal central donde se cruza la "X" (por encima de la viga horizontal en Y = 3.36 m)
-  const crossKnot = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.05, 8, 16), ropeMat);
-  crossKnot.position.set(0, 3.36, 0);
-  crossKnot.rotation.y = Math.PI / 2;
-  portadaGroup.add(crossKnot);
-
-  // ── Letrero principal "CLUB ORIÓN" con logo en canvas ─────────────────────
-  const signWoodMat = new THREE.MeshStandardMaterial({ color: 0x3b1f0a, roughness: 0.9 });
-
-  function createClubOrionSign() {
-    const sGroup = new THREE.Group();
-    const width = 3.0;
-    const height = 0.65;
-
-    // Tablón de madera oscura
-    const board = new THREE.Mesh(new THREE.BoxGeometry(width, height, 0.07), signWoodMat);
-    board.castShadow = true;
-    sGroup.add(board);
-
-    // Canvas con logo + texto
-    const canvas = document.createElement('canvas');
-    canvas.width = 768;
-    canvas.height = 192;
-    const ctx = canvas.getContext('2d');
-
-    // Fondo azul Club Orión
-    ctx.fillStyle = '#1a3a8f';
-    ctx.fillRect(0, 0, 768, 192);
-
-    // Borde amarillo
+    // Línea divisoria dorada
     ctx.strokeStyle = '#f5c518';
-    ctx.lineWidth = 8;
-    ctx.strokeRect(5, 5, 758, 182);
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(210, 560);
+    ctx.lineTo(558, 560);
+    ctx.stroke();
 
-    // Borde verde interior
-    ctx.strokeStyle = '#1a7a3f';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(16, 16, 736, 160);
-
-    // ── Logo Orión procedural (estrella + constelación) ──────────────────
-    // Estrella de 5 puntas amarilla (simplificada)
-    function drawStar(cx, cy, r, ctx5) {
-      ctx5.save();
-      ctx5.translate(cx, cy);
-      ctx5.beginPath();
-      for (let i = 0; i < 5; i++) {
-        const outer = { x: Math.cos((-Math.PI / 2) + (i * 2 * Math.PI / 5)) * r,
-                        y: Math.sin((-Math.PI / 2) + (i * 2 * Math.PI / 5)) * r };
-        const inner = { x: Math.cos((-Math.PI / 2) + ((i + 0.5) * 2 * Math.PI / 5)) * (r * 0.42),
-                        y: Math.sin((-Math.PI / 2) + ((i + 0.5) * 2 * Math.PI / 5)) * (r * 0.42) };
-        if (i === 0) ctx5.moveTo(outer.x, outer.y);
-        else ctx5.lineTo(outer.x, outer.y);
-        ctx5.lineTo(inner.x, inner.y);
-      }
-      ctx5.closePath();
-      ctx5.fillStyle = '#f5c518';
-      ctx5.fill();
-      ctx5.strokeStyle = '#c8a000';
-      ctx5.lineWidth = 2;
-      ctx5.stroke();
-      ctx5.restore();
-    }
-
-    drawStar(72, 96, 52, ctx);
-
-    // Constelación de Orión sobre la estrella (puntos blancos)
-    const orionStars = [
-      [60, 54], [84, 50],          // hombros
-      [72, 70],                    // cabeza (Bellatrix aprox)
-      [56, 92], [72, 95], [88, 92], // cinturón (las 3 Marías)
-      [60, 118], [84, 120],        // pies
-    ];
     ctx.fillStyle = '#ffffff';
-    orionStars.forEach(([sx, sy]) => {
+    ctx.font = '800 88px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText('APCE', 384, 700);
+    ctx.fillStyle = '#fde047';
+    ctx.font = '800 88px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText('UPN', 384, 835);
+
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = '600 32px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText('BARRETOS · 2027', 384, 935);
+  } else {
+    // Banner rojo y blanco PERÚ vertical en trípode derecho
+    ctx.fillStyle = '#d91023';
+    ctx.fillRect(0, 0, 265, 1024);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(265, 0, 238, 1024);
+    ctx.fillStyle = '#d91023';
+    ctx.fillRect(503, 0, 265, 1024);
+
+    // Borde de cuerda interior
+    ctx.strokeStyle = '#e7cfa0';
+    ctx.lineWidth = 18;
+    ctx.beginPath();
+    ctx.moveTo(384, 56);
+    ctx.lineTo(728, 986);
+    ctx.lineTo(40, 986);
+    ctx.closePath();
+    ctx.stroke();
+
+    // Letras verticales PERÚ centradas en la franja blanca
+    ctx.fillStyle = '#b91c1c';
+    ctx.font = '900 108px "Plus Jakarta Sans", sans-serif';
+    ctx.textAlign = 'center';
+    const letters = ['P', 'E', 'R', 'Ú'];
+    letters.forEach((ch, idx) => {
+      ctx.fillText(ch, 384, 435 + idx * 140);
+    });
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+
+  if (side === 'left') {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.src = '/logo-orion.png';
+    img.onload = () => {
+      ctx.save();
       ctx.beginPath();
-      ctx.arc(sx, sy, 2.5, 0, Math.PI * 2);
+      ctx.arc(384, 290, 96, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.95)';
       ctx.fill();
-    });
-
-    // Líneas de constelación
-    ctx.strokeStyle = 'rgba(255,255,255,0.55)';
-    ctx.lineWidth = 1.5;
-    const lines = [[0,2],[2,1],[1,3],[3,4],[4,5],[3,6],[5,7]];
-    lines.forEach(([a, b]) => {
-      ctx.beginPath();
-      ctx.moveTo(orionStars[a][0], orionStars[a][1]);
-      ctx.lineTo(orionStars[b][0], orionStars[b][1]);
-      ctx.stroke();
-    });
-
-    // Texto "CLUB ORIÓN"
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 72px "Plus Jakarta Sans", sans-serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('CLUB ORIÓN', 148, 100);
-
-    // Línea verde decorativa inferior
-    ctx.fillStyle = '#1a7a3f';
-    ctx.fillRect(148, 148, 590, 8);
-
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.minFilter = THREE.LinearFilter;
-
-    // Carga del logo oficial del Club Orión
-    const imgLogo = new Image();
-    imgLogo.crossOrigin = 'anonymous';
-    imgLogo.src = '/logo-orion.png';
-    imgLogo.onload = () => {
-      // Limpiar área del logo con fondo azul
-      ctx.fillStyle = '#1a3a8f';
-      ctx.fillRect(20, 20, 115, 150);
-      // Dibujar logo oficial
-      ctx.drawImage(imgLogo, 20, 22, 115, 146);
+      ctx.drawImage(img, 304, 210, 160, 160);
+      ctx.restore();
       tex.needsUpdate = true;
     };
+  }
 
-    const frontPlane = new THREE.Mesh(
-      new THREE.PlaneGeometry(width * 0.97, height * 0.90),
-      new THREE.MeshBasicMaterial({ map: tex })
+  return tex;
+}
+
+/**
+ * Crea el letrero colgante "ORIÓN" con letras bordeadas en driza bajo la viga de 5.00 m.
+ */
+function createHangingOrionSign(parent, beamY, ropeMat) {
+  const letters = ['O', 'R', 'I', 'Ó', 'N'];
+  const spacing = 0.44;
+  const startX = -((letters.length - 1) * spacing) / 2;
+
+  letters.forEach((char, idx) => {
+    const lx = startX + idx * spacing;
+    const ly = beamY - 0.44;
+
+    // 2 drizas/precintos verticales colgando desde el palo largo de 5.00 m
+    for (const dx of [-0.09, 0.09]) {
+      const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.32, 6), ropeMat);
+      cord.position.set(lx + dx, beamY - 0.16, 0.02);
+      parent.add(cord);
+    }
+
+    // Medallón/placa de letra bordeada con textura de driza trenzada
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, 256, 256);
+
+    // Fondo escudo oscuro sutil
+    ctx.fillStyle = '#0f2454';
+    ctx.beginPath();
+    ctx.arc(128, 128, 110, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Borde trenzado simulado tipo driza alrededor de toda la letra
+    ctx.strokeStyle = '#e7d09c';
+    ctx.lineWidth = 18;
+    ctx.beginPath();
+    ctx.arc(128, 128, 108, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.setLineDash([12, 10]);
+    ctx.strokeStyle = '#b79256';
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.arc(128, 128, 108, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Letra gruesa con contorno de driza dorada
+    ctx.font = '900 150px "Plus Jakarta Sans", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 14;
+    ctx.strokeStyle = '#e7d09c';
+    ctx.strokeText(char, 128, 136);
+    ctx.fillStyle = '#f5c518';
+    ctx.fillText(char, 128, 136);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const plate = new THREE.Mesh(
+      new THREE.CircleGeometry(0.20, 24),
+      new THREE.MeshStandardMaterial({
+        map: tex,
+        transparent: true,
+        alphaTest: 0.1,
+        roughness: 0.72,
+        side: THREE.DoubleSide
+      })
     );
-    frontPlane.position.z = 0.038;
-    sGroup.add(frontPlane);
-    return sGroup;
+    plate.position.set(lx, ly, 0.02);
+    plate.castShadow = true;
+    parent.add(plate);
+  });
+}
+
+/**
+ * Crea UNA SOLA FILA de banderines de Perú colgando a cada lado del letrero ORIÓN.
+ */
+function createSinglePennantGarland(parent, xStart, xEnd, beamY, ropeMat) {
+  const redMat = getCanvasMaterial(0xd91023, { roughness: 0.65 });
+  const whiteMat = getCanvasMaterial(0xf8fafc, { roughness: 0.65 });
+
+  const steps = 10;
+  const pts = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const x = THREE.MathUtils.lerp(xStart, xEnd, t);
+    const sag = Math.sin(t * Math.PI) * 0.34;
+    pts.push(new THREE.Vector3(x, beamY - 0.08 - sag, 0.02));
   }
 
-  const mainSign = createClubOrionSign();
-  // Montado en el vértice de las diagonales cruzadas por encima de la viga
-  mainSign.position.set(0, 3.55, 0.08);
-  portadaGroup.add(mainSign);
+  const curve = new THREE.CatmullRomCurve3(pts);
+  const ropeGeo = new THREE.TubeGeometry(curve, 16, 0.009, 6, false);
+  parent.add(new THREE.Mesh(ropeGeo, ropeMat));
 
-  // ── Cotas 3D sobre la portada ─────────────────────────────────────────────
-  const cotaMat = new THREE.LineBasicMaterial({ color: 0xfbbf24, linewidth: 2 });
+  // Triangulitos de banderines rojo/blanco/rojo en una sola línea
+  const flagCount = 9;
+  const flagShape = new THREE.Shape();
+  flagShape.moveTo(-0.065, 0);
+  flagShape.lineTo(0.065, 0);
+  flagShape.lineTo(0, -0.17);
+  flagShape.closePath();
+  const flagGeo = new THREE.ShapeGeometry(flagShape);
 
-  function makeLabel3D(text, color = '#fbbf24') {
-    const c = document.createElement('canvas');
-    c.width = 320; c.height = 80;
-    const cx = c.getContext('2d');
-    cx.fillStyle = 'rgba(10,14,30,0.85)';
-    cx.strokeStyle = color;
-    cx.lineWidth = 3;
-    cx.beginPath(); cx.roundRect(4, 4, 312, 72, 12); cx.fill(); cx.stroke();
-    cx.fillStyle = '#ffffff';
-    cx.font = 'bold 32px "JetBrains Mono", monospace';
-    cx.textAlign = 'center'; cx.textBaseline = 'middle';
-    cx.fillText(text, 160, 40);
-    const tex = new THREE.CanvasTexture(c);
-    tex.minFilter = THREE.LinearFilter;
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
-    sp.scale.set(1.6, 0.4, 1);
-    return sp;
+  for (let i = 1; i < flagCount; i++) {
+    const t = i / flagCount;
+    const pt = curve.getPoint(t);
+    const tangent = curve.getTangent(t);
+    const flag = new THREE.Mesh(flagGeo, i % 2 === 0 ? whiteMat : redMat);
+    flag.position.copy(pt);
+    flag.rotation.z = Math.atan2(tangent.y, tangent.x);
+    flag.castShadow = true;
+    parent.add(flag);
   }
+}
 
-  // Cota de ANCHO (5.20 m entre trípodes)
-  const cotaAnchoLine = new THREE.BufferGeometry().setFromPoints([
-    new THREE.Vector3(-2.6, 4.45, 0),
-    new THREE.Vector3( 2.6, 4.45, 0),
-  ]);
-  portadaGroup.add(new THREE.Line(cotaAnchoLine, cotaMat));
-  // ticks
-  for (const sx of [-2.6, 2.6]) {
-    const t = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(sx, 4.35, 0),
-      new THREE.Vector3(sx, 4.55, 0),
-    ]);
-    portadaGroup.add(new THREE.Line(t, cotaMat));
+/**
+ * Mini banderas peruanas cruzadas en la cima de los trípodes laterales de ala.
+ */
+function createMiniCrossedFlags(parent, apexPos, woodMat) {
+  const redMat = getCanvasMaterial(0xd91023, { roughness: 0.65 });
+  const whiteMat = getCanvasMaterial(0xf8fafc, { roughness: 0.65 });
+  for (const dir of [-1, 1]) {
+    const poleGroup = new THREE.Group();
+    poleGroup.position.copy(apexPos);
+    poleGroup.rotation.z = dir * 0.28;
+
+    const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.014, 0.65, 6), woodMat);
+    stick.position.y = 0.25;
+    poleGroup.add(stick);
+
+    const f1 = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.22), redMat);
+    f1.position.set(dir * 0.055, 0.45, 0);
+    poleGroup.add(f1);
+
+    const f2 = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.22), whiteMat);
+    f2.position.set(dir * 0.165, 0.45, 0);
+    poleGroup.add(f2);
+
+    const f3 = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.22), redMat);
+    f3.position.set(dir * 0.275, 0.45, 0);
+    poleGroup.add(f3);
+
+    parent.add(poleGroup);
   }
-  const labelAncho = makeLabel3D('↔ 5.20 m');
-  labelAncho.position.set(0, 4.70, 0);
-  portadaGroup.add(labelAncho);
+}
 
-  // Cota de ALTURA (3.00 m / 3.65 m cúspide)
-  const cotaAltLine = new THREE.BufferGeometry().setFromPoints([
-    new THREE.Vector3(3.3, 0, 0),
-    new THREE.Vector3(3.3, 3.00, 0),
-  ]);
-  portadaGroup.add(new THREE.Line(cotaAltLine, cotaMat));
-  for (const sy of [0, 3.00]) {
-    const t = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(3.1, sy, 0),
-      new THREE.Vector3(3.5, sy, 0),
-    ]);
-    portadaGroup.add(new THREE.Line(t, cotaMat));
-  }
-  const labelAltura = makeLabel3D('↕ 3.00 m');
-  labelAltura.position.set(4.2, 1.50, 0);
-  portadaGroup.add(labelAltura);
+/**
+ * Construye la Portada Pionera completa centrada en (0, 0, 0) mirando hacia +Z.
+ * Permite rotarla y ubicarla exactamente en Opción 1, Opción 2 u Opción 3.
+ */
+export function createPortada() {
+  const portadaGroup = new THREE.Group();
+  portadaGroup.name = 'PortadaPionera';
 
-  // ── userData para el Inspector (clic en portada) ──────────────────────────
+  const woodMat = getWoodMaterial('eucalyptus', 0xffffff);
+  const ropeMat = getRopeMaterial(0xe8d5a7);
+
+  const beamY = 2.95;
+
+  // 1. Dos Trípodes Principales (X = -2.50 m y X = +2.50 m)
+  const leftMain = createTripodStructure(-2.50, 0, beamY + 0.05, 1.15, 0.055, 0, woodMat, ropeMat);
+  const rightMain = createTripodStructure(2.50, 0, beamY + 0.05, 1.15, 0.055, 0, woodMat, ropeMat);
+  portadaGroup.add(leftMain.tripod);
+  portadaGroup.add(rightMain.tripod);
+
+  // 2. Palo Largo Superior (5.00 m entre trípodes, 5.80 m total con voladizos)
+  addPoleBetween(
+    portadaGroup,
+    new THREE.Vector3(-2.90, beamY, 0),
+    new THREE.Vector3( 2.90, beamY, 0),
+    0.052,
+    0.056,
+    woodMat
+  );
+
+  // 3. Dos Mástiles de Izamiento amarrados DIRECTAMENTE al palo largo de 5.00 m
+  const { banderasGroup } = createBanderasPortada(beamY);
+  portadaGroup.add(banderasGroup);
+
+  // 4. Letrero colgante "ORIÓN" bordeado en driza + 1 sola fila de banderines de Perú
+  createHangingOrionSign(portadaGroup, beamY, ropeMat);
+  createSinglePennantGarland(portadaGroup, -2.42, -1.10, beamY, ropeMat);
+  createSinglePennantGarland(portadaGroup,  1.10,  2.42, beamY, ropeMat);
+
+  // 5. Banners triangulares frontales en los 2 trípodes principales
+  const texLeftMain = createMainTripodBannerTexture('left');
+  const texRightMain = createMainTripodBannerTexture('right');
+
+  const frontBannerTop = new THREE.Vector3(0, beamY - 0.10, 0.05);
+  const frontBannerL = new THREE.Vector3(-0.78, 0.14, 0.56);
+  const frontBannerR = new THREE.Vector3( 0.78, 0.14, 0.56);
+
+  leftMain.tripod.add(createTriangularBannerMesh(frontBannerTop, frontBannerL, frontBannerR, texLeftMain));
+  rightMain.tripod.add(createTriangularBannerMesh(frontBannerTop, frontBannerL, frontBannerR, texRightMain));
+
+  // 6. Alas Culturales Anguladas (4 banners triangulares reales del norte del Perú)
+  const wingSpecs = [
+    // Ala Izquierda (mirando hacia el frente-izquierda)
+    {
+      x: -3.95, z: -0.95, yaw: 0.52,
+      texUrl: '/textures/banners/marinera-nortena.jpg',
+      miniFlags: true,
+      connectFrom: new THREE.Vector3(-2.50, beamY, 0)
+    },
+    {
+      x: -5.35, z: -2.05, yaw: 0.58,
+      texUrl: '/textures/banners/chavin-cabeza-clava.jpg',
+      miniFlags: false,
+      connectFrom: new THREE.Vector3(-3.95, 2.38, -0.95)
+    },
+    // Ala Derecha (mirando hacia el frente-derecha)
+    {
+      x: 3.95, z: -0.95, yaw: -0.52,
+      texUrl: '/textures/banners/moche-caballitos.jpg',
+      miniFlags: true,
+      connectFrom: new THREE.Vector3(2.50, beamY, 0)
+    },
+    {
+      x: 5.35, z: -2.05, yaw: -0.58,
+      texUrl: '/textures/banners/moche-huaco.jpg',
+      miniFlags: false,
+      connectFrom: new THREE.Vector3(3.95, 2.38, -0.95)
+    }
+  ];
+
+  wingSpecs.forEach(w => {
+    const wing = createTripodStructure(w.x, w.z, 2.38, 1.05, 0.036, w.yaw, woodMat, ropeMat);
+    portadaGroup.add(wing.tripod);
+
+    // Barra/cuerda superior conectando el ala con el trípode vecino
+    addPoleBetween(
+      portadaGroup,
+      w.connectFrom,
+      new THREE.Vector3(w.x, 2.36, w.z),
+      0.024,
+      0.026,
+      woodMat
+    );
+
+    if (w.miniFlags) {
+      createMiniCrossedFlags(wing.tripod, new THREE.Vector3(0, 2.48, 0), woodMat);
+    }
+
+    const tex = bannerTextureLoader.load(w.texUrl);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+
+    const wTop = new THREE.Vector3(0, 2.28, 0.04);
+    const wLeft = new THREE.Vector3(-0.74, 0.12, 0.52);
+    const wRight = new THREE.Vector3( 0.74, 0.12, 0.52);
+    wing.tripod.add(createTriangularBannerMesh(wTop, wLeft, wRight, tex));
+  });
+
   portadaGroup.userData = {
-    title: 'Portada Club Orión',
-    category: 'Ingreso Principal',
-    desc: 'Estructura pionera de 2 trípodes laterales con 2 palos cruzados en X, viga travesaño de 5.80 m y mástiles integrados con Banderas de Perú y Club Orión.',
+    title: 'Portada Pionera Club Orión (5.00 m)',
+    category: 'Acceso Principal y Ceremonial',
+    desc: 'Portada sin pozos con 2 trípodes principales, palo largo de 5.00 m, 2 mástiles de izamiento amarrados a la viga, 1 fila de banderines y 4 banners culturales.',
     specs: [
-      { label: 'Ancho frontal',          val: PORTADA_SPECS.anchoPortada },
-      { label: 'Altura máxima',          val: PORTADA_SPECS.alturaPortada },
-      { label: 'Palos trípode s (c/u)',   val: `${PORTADA_SPECS.palosTripodesLargo} · ${PORTADA_SPECS.palosTripodesD}` },
-      { label: 'Palos trípodes (total)', val: `${PORTADA_SPECS.cantTripodesTotal} palos (2 trípodes × 3)` },
-      { label: 'Palos cruzados en X',    val: `${PORTADA_SPECS.cantDiagonales} palos · ${PORTADA_SPECS.palosDiagonalesLargo} · ${PORTADA_SPECS.palosDiagonalesD}` },
-      { label: 'Mástiles en trípodes',   val: `${PORTADA_SPECS.cantMastiles} unids · ${PORTADA_SPECS.mastilesLargo} · ${PORTADA_SPECS.mastilesD}` },
-      { label: 'Palo largo horizontal',   val: `${PORTADA_SPECS.travesañoLargo} · ${PORTADA_SPECS.travesañoD}` },
-      { label: 'Driza portada',          val: `${PORTADA_SPECS.drizaPortadaTotal} · ${PORTADA_SPECS.drizaPortadaD}` },
-      { label: 'Estacas cerco',          val: `${PORTADA_SPECS.cantEstacas} estacas · ${PORTADA_SPECS.estacasLargo}` },
-      { label: 'Driza cerco',            val: `${PORTADA_SPECS.drizaCercoTotal} · ${PORTADA_SPECS.drizaCercoD}` },
+      { label: 'Ancho Viga', val: '5.00 m (total 5.80 m)' },
+      { label: 'Mástiles', val: '2 amarrados a viga (izamiento)' },
+      { label: 'Banderines', val: '1 fila única Perú' },
+      { label: 'Banners Principales', val: 'Orión/APCE/UPN + PERÚ' },
+      { label: 'Alas Culturales', val: 'Marinera, Chavín, Moche (×2)' }
     ]
   };
 
-  group.add(portadaGroup);
-
-  // ==============================================================
-  // 2. CERCO PERIMÉTRICO (ÚNICAMENTE EN EL FRONTIS Z = +9.0m)
-  // ==============================================================
-  const fenceGroup = new THREE.Group();
-  fenceGroup.name = 'FrontFenceGroup';
-
-  const stakeGeo = new THREE.CylinderGeometry(0.025, 0.030, 1.20, 8);
-  const stakeMat = new THREE.MeshStandardMaterial({ color: 0xa16207, roughness: 0.9 });
-  const drizaMat = new THREE.LineBasicMaterial({ color: ORION_COLORS.amarillo });
-
-  const zFront = 8.98;
-
-  for (let x = -10.0; x <= -2.8; x += 1.4) {
-    const stake = new THREE.Mesh(stakeGeo, stakeMat);
-    stake.position.set(x, 0.60, zFront);
-    stake.castShadow = true;
-    fenceGroup.add(stake);
-  }
-
-  for (let x = 2.8; x <= 10.0; x += 1.4) {
-    const stake = new THREE.Mesh(stakeGeo, stakeMat);
-    stake.position.set(x, 0.60, zFront);
-    stake.castShadow = true;
-    fenceGroup.add(stake);
-  }
-
-  // 3 niveles de driza tensada
-  for (const h of [0.30, 0.65, 1.00]) {
-    const lineGeoIzq = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(-10.0, h, zFront),
-      new THREE.Vector3(-2.8,  h, zFront)
-    ]);
-    fenceGroup.add(new THREE.Line(lineGeoIzq, drizaMat));
-
-    const lineGeoDer = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(2.8,  h, zFront),
-      new THREE.Vector3(10.0, h, zFront)
-    ]);
-    fenceGroup.add(new THREE.Line(lineGeoDer, drizaMat));
-  }
-
-  // userData del cerco
-  fenceGroup.userData = {
-    title: 'Cerco Frontal',
-    category: 'Límite Perimetral',
-    specs: [
-      { label: 'Largo cerco (c/lado)', val: PORTADA_SPECS.anchoCerco },
-      { label: 'Estacas',              val: `${PORTADA_SPECS.cantEstacas} · ${PORTADA_SPECS.estacasLargo} · ${PORTADA_SPECS.estacasD}` },
-      { label: 'Driza (3 niveles)',    val: `${PORTADA_SPECS.drizaCercoTotal} · ${PORTADA_SPECS.drizaCercoD}` },
-      { label: 'Altura niveles',       val: '30 cm / 65 cm / 100 cm' },
-    ]
+  return {
+    portadaGroup,
+    banderasGroup,
+    wingEndPoints: {
+      left: new THREE.Vector3(-5.35, 0, -2.05),
+      right: new THREE.Vector3(5.35, 0, -2.05)
+    }
   };
-
-  group.add(fenceGroup);
-  return group;
 }
