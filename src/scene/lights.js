@@ -8,23 +8,20 @@ export function createLights(scene, environmentController) {
   const lightsGroup = new THREE.Group();
   lightsGroup.name = 'LightsGroup';
 
-  // 1. Luz Hemisférica (Rebote cielo / pasto)
   const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x3b5323, 0.65);
   hemiLight.position.set(0, 35, 0);
   lightsGroup.add(hemiLight);
 
-  // 2. Luz Solar Direccional Principal cubriendo todo el lote de 65m × 15m
   const dirLight = new THREE.DirectionalLight(0xfff5e6, 2.2);
   dirLight.position.set(28, 38, 24);
   dirLight.castShadow = true;
 
-  const isMobile = window.innerWidth <= 768;
-  dirLight.shadow.mapSize.width = isMobile ? 1024 : 2048;
-  dirLight.shadow.mapSize.height = isMobile ? 1024 : 2048;
+  // 1024×1024 por defecto para arranque y FPS rápidos; sube a 2048 en modo Alto
+  dirLight.shadow.mapSize.width = 1024;
+  dirLight.shadow.mapSize.height = 1024;
   dirLight.shadow.camera.near = 1;
   dirLight.shadow.camera.far = 135;
 
-  // Frustum amplio para cubrir los 65 metros de largo + árboles cercanos
   dirLight.shadow.camera.left = -42;
   dirLight.shadow.camera.right = 42;
   dirLight.shadow.camera.top = 24;
@@ -34,13 +31,12 @@ export function createLights(scene, environmentController) {
   dirLight.shadow.radius = 2.0;
   lightsGroup.add(dirLight);
 
-  // 3. Luz Ambiental sutil
   const ambientLight = new THREE.AmbientLight(0xffffff, 0.22);
   lightsGroup.add(ambientLight);
 
-  // 4. Bóveda de Estrellas para el Modo Noche
+  // Bóveda de Estrellas para el Modo Noche
   const starsGeo = new THREE.BufferGeometry();
-  const starsCount = 520;
+  const starsCount = 460;
   const starPositions = new Float32Array(starsCount * 3);
   for (let i = 0; i < starsCount; i++) {
     const r = 110 + Math.random() * 45;
@@ -62,6 +58,19 @@ export function createLights(scene, environmentController) {
   lightsGroup.add(starsMesh);
 
   scene.add(lightsGroup);
+
+  function setShadowQuality(qualityMode) {
+    const isMobile = window.innerWidth <= 768;
+    const targetSize = qualityMode === 'high' && !isMobile ? 2048 : 1024;
+    if (dirLight.shadow.mapSize.width !== targetSize) {
+      dirLight.shadow.mapSize.width = targetSize;
+      dirLight.shadow.mapSize.height = targetSize;
+      if (dirLight.shadow.map) {
+        dirLight.shadow.map.dispose();
+        dirLight.shadow.map = null;
+      }
+    }
+  }
 
   function setTimeMode(mode) {
     if (environmentController) {
@@ -109,5 +118,5 @@ export function createLights(scene, environmentController) {
 
   setTimeMode('day');
 
-  return { lightsGroup, setTimeMode };
+  return { lightsGroup, setTimeMode, setShadowQuality };
 }

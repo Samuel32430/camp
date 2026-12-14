@@ -1,107 +1,106 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { LOT_POLYGON } from '../scene/terrain.js';
 import { getWoodMaterial, getRopeMaterial, getRafiaMaterial } from './materials.js';
 
 /**
  * Cerco Perimetral completo alrededor de los 160.00 m del lote oficial:
- * - Trípodes pequeños de palos de escoba (1.25 m de altura) cada ~8.0 m y en esquinas.
- * - Doble cinta de rafia azul (#1a3a8f) y verde (#1a7a3f) uniendo todos los trípodes.
- * - Deja abierto automáticamente el vano de acceso donde se inserta la Portada en cada opción.
+ * Fusiona todo el cerco en solo 4 mallas globales (madera, driza, rafia azul, rafia verde)
+ * para reducir de ~145 draw calls a únicamente 4.
  */
 
-function createFenceTripod(x, z, woodMat, ropeMat) {
-  const tripod = new THREE.Group();
-  tripod.position.set(x, 0, z);
-
-  const height = 1.25;
-  const spread = 0.34;
-  const poleR = 0.017;
-  const apex = new THREE.Vector3(0, height, 0);
-
-  for (let i = 0; i < 3; i++) {
-    const a = (i / 3) * Math.PI * 2 + 0.3;
-    const foot = new THREE.Vector3(Math.cos(a) * spread, 0, Math.sin(a) * spread);
-    const dir = new THREE.Vector3().subVectors(apex, foot).normalize();
-    const len = foot.distanceTo(apex) + 0.14;
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(poleR * 0.9, poleR, len, 7), woodMat);
-    pole.position.copy(foot).addScaledVector(dir, len * 0.5);
-    pole.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
-    pole.castShadow = true;
-    tripod.add(pole);
+function prepForMerge(geo) {
+  const g = geo.index ? geo.toNonIndexed() : geo.clone();
+  if (!g.attributes.normal) g.computeVertexNormals();
+  if (!g.attributes.uv) {
+    const count = g.attributes.position.count;
+    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
   }
-
-  const lash = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.01, 6, 10), ropeMat);
-  lash.position.copy(apex);
-  lash.rotation.x = Math.PI / 2;
-  tripod.add(lash);
-
-  return tripod;
-}
-
-function addRafiaSpan(parent, p1, p2, matAzul, matVerde) {
-  const levels = [
-    { y: 1.05, mat: matAzul, sag: 0.09 },
-    { y: 0.62, mat: matVerde, sag: 0.08 }
-  ];
-
-  levels.forEach(lvl => {
-    const start = new THREE.Vector3(p1.x, lvl.y, p1.z);
-    const end = new THREE.Vector3(p2.x, lvl.y, p2.z);
-    const mid = new THREE.Vector3().addVectors(start, end).multiplyScalar(0.5);
-    mid.y -= lvl.sag;
-
-    const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
-    const tubeGeo = new THREE.TubeGeometry(curve, 10, 0.011, 5, false);
-    const mesh = new THREE.Mesh(tubeGeo, lvl.mat);
-    mesh.castShadow = true;
-    parent.add(mesh);
+  Object.keys(g.attributes).forEach(k => {
+    if (k !== 'position' && k !== 'normal' && k !== 'uv') {
+      g.deleteAttribute(k);
+    }
   });
+  return g;
 }
 
-/**
- * Construye el cerco completo saltándose el borde de acceso ocupado por la portada.
- * @param {object} entrance - { edgeIndex: number, minT: number, maxT: number, openingCenter: {x,z}, openingWidth: number }
- */
 export function createCercoPerimetral(entrance) {
   const cercoGroup = new THREE.Group();
   cercoGroup.name = 'CercoPerimetralGroup';
 
-  const woodMat = getWoodMaterial('broomstick', 0xffffff);
-  const ropeMat = getRopeMaterial(0xe7d3a3);
-  const rafiaAzul = getRafiaMaterial('azul');
-  const rafiaVerde = getRafiaMaterial('verde');
+  const woodParts = [];
+  const ropeParts = [];
+  const azulParts = [];
+  const verdeParts = [];
+
+  const height = 1.25;
+  const spread = 0.34;
+  const poleR = 0.017;
+  const legLen = Math.hypot(height, spread) + 0.14;
+  const basePoleGeo = new THREE.CylinderGeometry(poleR * 0.9, poleR, legLen, 6);
+  const baseLashGeo = new THREE.TorusGeometry(0.042, 0.01, 5, 8);
 
   const n = LOT_POLYGON.length;
   let totalTripods = 0;
   const placedPoints = [];
 
   function tryAddTripod(x, z) {
-    // Evitar duplicar trípodes en vértices compartidos entre aristas
     const dup = placedPoints.some(p => Math.hypot(p.x - x, p.z - z) < 0.25);
-    if (!dup) {
-      cercoGroup.add(createFenceTripod(x, z, woodMat, ropeMat));
-      placedPoints.push({ x, z });
-      totalTripods++;
+    if (dup) return;
+    placedPoints.push({ x, z });
+    totalTripods++;
+
+    const apex = new THREE.Vector3(0, height, 0);
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2 + 0.3;
+      const foot = new THREE.Vector3(Math.cos(a) * spread, 0, Math.sin(a) * spread);
+      const dir = new THREE.Vector3().subVectors(apex, foot).normalize();
+      const mid = new THREE.Vector3().copy(foot).addScaledVector(dir, legLen * 0.5);
+      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+      const pg = prepForMerge(basePoleGeo);
+      pg.applyQuaternion(q);
+      pg.translate(x + mid.x, mid.y, z + mid.z);
+      woodParts.push(pg);
     }
+
+    const lg = prepForMerge(baseLashGeo);
+    lg.rotateX(Math.PI / 2);
+    lg.translate(x, height, z);
+    ropeParts.push(lg);
   }
 
-  // Recorrer cada una de las 6 aristas del polígono
+  function addRafiaSpan(p1, p2) {
+    const levels = [
+      { y: 1.05, bucket: azulParts, sag: 0.09 },
+      { y: 0.62, bucket: verdeParts, sag: 0.08 }
+    ];
+
+    levels.forEach(lvl => {
+      const start = new THREE.Vector3(p1.x, lvl.y, p1.z);
+      const end = new THREE.Vector3(p2.x, lvl.y, p2.z);
+      const mid = new THREE.Vector3().addVectors(start, end).multiplyScalar(0.5);
+      mid.y -= lvl.sag;
+
+      const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
+      const tubeGeo = new THREE.TubeGeometry(curve, 8, 0.011, 4, false);
+      lvl.bucket.push(prepForMerge(tubeGeo));
+    });
+  }
+
   for (let i = 0; i < n; i++) {
     const a = LOT_POLYGON[i];
     const b = LOT_POLYGON[(i + 1) % n];
-    const edgeVec = new THREE.Vector2(b.x - a.x, b.z - a.z);
-    const edgeLen = edgeVec.length();
+    const edgeLen = Math.hypot(b.x - a.x, b.z - a.z);
 
-    // Si esta es la arista donde va la portada, dividir en tramo izquierdo y derecho
     if (entrance && entrance.edgeIndex === i) {
       const halfOpen = (entrance.openingWidth || 12.0) / 2;
       const centerDist = edgeLen * (entrance.centerRatio ?? 0.5);
-      const gapStart = Math.max(0.5, centerDist - halfOpen);
-      const gapEnd = Math.min(edgeLen - 0.5, centerDist + halfOpen);
+      const gapStart = Math.max(0.4, centerDist - halfOpen);
+      const gapEnd = Math.min(edgeLen - 0.4, centerDist + halfOpen);
 
       const segments = [];
-      if (gapStart > 0.8) segments.push([0, gapStart]);
-      if (edgeLen - gapEnd > 0.8) segments.push([gapEnd, edgeLen]);
+      if (gapStart > 0.6) segments.push([0, gapStart]);
+      if (edgeLen - gapEnd > 0.6) segments.push([gapEnd, edgeLen]);
 
       segments.forEach(([d0, d1]) => {
         const segLen = d1 - d0;
@@ -116,13 +115,12 @@ export function createCercoPerimetral(entrance) {
           tryAddTripod(px, pz);
         }
         for (let s = 0; s < pts.length - 1; s++) {
-          addRafiaSpan(cercoGroup, pts[s], pts[s + 1], rafiaAzul, rafiaVerde);
+          addRafiaSpan(pts[s], pts[s + 1]);
         }
       });
       continue;
     }
 
-    // Arista completa sin portada: espaciado ~8.0 m
     const segCount = Math.max(1, Math.round(edgeLen / 8.0));
     const edgePts = [];
     for (let s = 0; s <= segCount; s++) {
@@ -134,8 +132,27 @@ export function createCercoPerimetral(entrance) {
     }
 
     for (let s = 0; s < edgePts.length - 1; s++) {
-      addRafiaSpan(cercoGroup, edgePts[s], edgePts[s + 1], rafiaAzul, rafiaVerde);
+      addRafiaSpan(edgePts[s], edgePts[s + 1]);
     }
+  }
+
+  if (woodParts.length > 0) {
+    const woodMesh = new THREE.Mesh(mergeGeometries(woodParts, false), getWoodMaterial('broomstick', 0xffffff));
+    woodMesh.castShadow = true;
+    cercoGroup.add(woodMesh);
+  }
+  if (ropeParts.length > 0) {
+    cercoGroup.add(new THREE.Mesh(mergeGeometries(ropeParts, false), getRopeMaterial(0xe7d3a3)));
+  }
+  if (azulParts.length > 0) {
+    const azulMesh = new THREE.Mesh(mergeGeometries(azulParts, false), getRafiaMaterial('azul'));
+    azulMesh.castShadow = true;
+    cercoGroup.add(azulMesh);
+  }
+  if (verdeParts.length > 0) {
+    const verdeMesh = new THREE.Mesh(mergeGeometries(verdeParts, false), getRafiaMaterial('verde'));
+    verdeMesh.castShadow = true;
+    cercoGroup.add(verdeMesh);
   }
 
   cercoGroup.userData = {

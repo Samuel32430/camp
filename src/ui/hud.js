@@ -12,6 +12,8 @@ export function setupHUD({
   zonesGroup,
   environmentController,
   lightsController,
+  postProcessing,
+  requestShadowUpdate,
   cinematicController
 }) {
   const cameraAnim = {
@@ -194,6 +196,7 @@ export function setupHUD({
   // Toggles de Capas y Entorno (sin toldo)
   document.getElementById('toggle-vegetacion')?.addEventListener('change', (e) => {
     environmentController?.setVegetationVisible(e.target.checked);
+    requestShadowUpdate?.();
   });
 
   document.getElementById('toggle-cotas')?.addEventListener('change', (e) => {
@@ -324,6 +327,19 @@ export function setupHUD({
       btnRecord.textContent = state === 'recording' ? 'Grabando (14s)...' : 'Grabar Video';
     }
   });
+
+  // Calidad Visual: Rápido / Alto
+  const btnQualityFast = document.getElementById('btn-quality-fast');
+  const btnQualityHigh = document.getElementById('btn-quality-high');
+  function applyQualityMode(mode) {
+    btnQualityFast?.classList.toggle('active', mode === 'fast');
+    btnQualityHigh?.classList.toggle('active', mode === 'high');
+    postProcessing?.setQualityMode(mode);
+    lightsController?.setShadowQuality(mode);
+    requestShadowUpdate?.();
+  }
+  btnQualityFast?.addEventListener('click', () => applyQualityMode('fast'));
+  btnQualityHigh?.addEventListener('click', () => applyQualityMode('high'));
 
   return { updateCameraAnimation, transitionTo, showInspector, openModalTab, closeModal };
 }

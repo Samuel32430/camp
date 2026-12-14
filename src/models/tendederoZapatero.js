@@ -1,44 +1,123 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { getWoodMaterial, getRopeMaterial, getCanvasMaterial } from './materials.js';
 
 /**
- * Módulo pionero combinado de Tendedero + Zapatero (1.15 m × 0.85 m × 1.05 m).
- * Construido con palos de escoba, amarres en driza, ropa/toallas colgadas y zapatero elevado.
- * Existen 14 unidades en total (7 Varones + 7 Mujeres), ubicadas entre carpas de la misma clase.
+ * Módulo pionero combinado de Tendedero + Zapatero (1.15 m × 0.85 m × 1.02 m)
+ * con geometrías pre-fusionadas (4–5 mallas totales en lugar de 18 por módulo).
  */
 
 const poleRadius = 0.017;
 const tripodHeight = 1.02;
 const spanLength = 1.15;
 
-let sharedLegGeo = null;
-let sharedCrossGeo = null;
-let sharedShoeGeo = null;
+let sharedWoodGeo = null;
 let sharedLashGeo = null;
-let sharedClothGeo = null;
+let sharedShoesGeo = null;
+let sharedClothLeftGeo = null;
+let sharedClothRightGeo = null;
+
+const shoeMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 });
+
+function prepForMerge(geo) {
+  const g = geo.index ? geo.toNonIndexed() : geo.clone();
+  if (!g.attributes.normal) g.computeVertexNormals();
+  if (!g.attributes.uv) {
+    const count = g.attributes.position.count;
+    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+  }
+  Object.keys(g.attributes).forEach(k => {
+    if (k !== 'position' && k !== 'normal' && k !== 'uv') {
+      g.deleteAttribute(k);
+    }
+  });
+  return g;
+}
 
 function initSharedGeos() {
-  if (sharedLegGeo) return;
-  const legLen = Math.hypot(tripodHeight, 0.36);
-  sharedLegGeo = new THREE.CylinderGeometry(poleRadius * 0.9, poleRadius, legLen, 7);
-  sharedCrossGeo = new THREE.CylinderGeometry(poleRadius * 0.92, poleRadius * 0.92, spanLength + 0.20, 7);
-  sharedShoeGeo = new THREE.BoxGeometry(0.11, 0.08, 0.24);
-  sharedLashGeo = new THREE.TorusGeometry(0.036, 0.009, 6, 10);
+  if (sharedWoodGeo) return;
 
-  // Toalla/camiseta con caída natural curva
-  const clothGeo = new THREE.PlaneGeometry(0.28, 0.44, 4, 6);
-  const pos = clothGeo.attributes.position;
+  const legLen = Math.hypot(tripodHeight, 0.36);
+  const legGeo = new THREE.CylinderGeometry(poleRadius * 0.9, poleRadius, legLen, 6);
+  const crossGeo = new THREE.CylinderGeometry(poleRadius * 0.92, poleRadius * 0.92, spanLength + 0.20, 6);
+  const lashGeo = new THREE.TorusGeometry(0.036, 0.009, 5, 8);
+  const shoeGeo = new THREE.BoxGeometry(0.11, 0.08, 0.24);
+
+  const halfSpan = spanLength / 2;
+  const woodParts = [];
+  const lashParts = [];
+
+  for (const sx of [-halfSpan, halfSpan]) {
+    const apex = new THREE.Vector3(sx, tripodHeight, 0);
+    const feet = [
+      new THREE.Vector3(sx, 0, 0.34),
+      new THREE.Vector3(sx - 0.16, 0, -0.28),
+      new THREE.Vector3(sx + 0.16, 0, -0.28)
+    ];
+
+    feet.forEach(foot => {
+      const dir = new THREE.Vector3().subVectors(apex, foot).normalize();
+      const mid = new THREE.Vector3().copy(foot).lerp(apex, 0.5);
+      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+      const g = prepForMerge(legGeo);
+      g.applyQuaternion(q);
+      g.translate(mid.x, mid.y, mid.z);
+      woodParts.push(g);
+    });
+
+    const lg = prepForMerge(lashGeo);
+    lg.rotateX(Math.PI / 2);
+    lg.translate(apex.x, apex.y, apex.z);
+    lashParts.push(lg);
+  }
+
+  // Travesaño superior + 2 travesaños zapatero
+  const topBar = prepForMerge(crossGeo);
+  topBar.rotateZ(Math.PI / 2);
+  topBar.translate(0, tripodHeight - 0.04, 0);
+  woodParts.push(topBar);
+
+  for (const bz of [-0.11, 0.11]) {
+    const bar = prepForMerge(crossGeo);
+    bar.rotateZ(Math.PI / 2);
+    bar.translate(0, 0.24, bz);
+    woodParts.push(bar);
+  }
+
+  sharedWoodGeo = mergeGeometries(woodParts, false);
+  sharedLashGeo = mergeGeometries(lashParts, false);
+
+  // 4 zapatos fusionados
+  const shoeParts = [];
+  [-0.30, 0.26].forEach(px => {
+    for (const dx of [-0.065, 0.065]) {
+      const sg = prepForMerge(shoeGeo);
+      sg.translate(px + dx, 0.29, 0);
+      shoeParts.push(sg);
+    }
+  });
+  sharedShoesGeo = mergeGeometries(shoeParts, false);
+
+  // Toallas curvas por par
+  const baseCloth = new THREE.PlaneGeometry(0.28, 0.44, 3, 4);
+  const pos = baseCloth.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const y = pos.getY(i);
     const x = pos.getX(i);
-    const wave = Math.sin(x * 16) * 0.016 * (0.5 - y);
-    pos.setZ(i, wave);
+    pos.setZ(i, Math.sin(x * 16) * 0.016 * (0.5 - y));
   }
-  clothGeo.computeVertexNormals();
-  sharedClothGeo = clothGeo;
-}
+  baseCloth.computeVertexNormals();
 
-const shoeMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 });
+  sharedClothLeftGeo = mergeGeometries([
+    prepForMerge(baseCloth).translate(-0.28, tripodHeight - 0.27, 0.03),
+    prepForMerge(baseCloth).translate(-0.28, tripodHeight - 0.27, -0.03)
+  ], false);
+
+  sharedClothRightGeo = mergeGeometries([
+    prepForMerge(baseCloth).translate(0.24, tripodHeight - 0.27, 0.03),
+    prepForMerge(baseCloth).translate(0.24, tripodHeight - 0.27, -0.03)
+  ], false);
+}
 
 export function createTendederoZapatero({
   id = 1,
@@ -55,75 +134,24 @@ export function createTendederoZapatero({
   group.position.set(position[0], position[1], position[2]);
   group.rotation.y = rotationY;
 
-  const woodMat = getWoodMaterial('broomstick', 0xffffff);
-  const ropeMat = getRopeMaterial(0xe7d3a3);
+  const woodMesh = new THREE.Mesh(sharedWoodGeo, getWoodMaterial('broomstick', 0xffffff));
+  woodMesh.castShadow = true;
+  group.add(woodMesh);
 
-  const halfSpan = spanLength / 2;
+  group.add(new THREE.Mesh(sharedLashGeo, getRopeMaterial(0xe7d3a3)));
 
-  // 2 Trípodes laterales
-  for (const sx of [-halfSpan, halfSpan]) {
-    const apex = new THREE.Vector3(sx, tripodHeight, 0);
-    const feet = [
-      new THREE.Vector3(sx, 0, 0.34),
-      new THREE.Vector3(sx - 0.16, 0, -0.28),
-      new THREE.Vector3(sx + 0.16, 0, -0.28)
-    ];
+  const shoesMesh = new THREE.Mesh(sharedShoesGeo, shoeMat);
+  shoesMesh.castShadow = true;
+  group.add(shoesMesh);
 
-    feet.forEach(foot => {
-      const dir = new THREE.Vector3().subVectors(apex, foot).normalize();
-      const leg = new THREE.Mesh(sharedLegGeo, woodMat);
-      leg.position.copy(foot).lerp(apex, 0.5);
-      leg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
-      leg.castShadow = true;
-      group.add(leg);
-    });
-
-    const lash = new THREE.Mesh(sharedLashGeo, ropeMat);
-    lash.position.copy(apex);
-    lash.rotation.x = Math.PI / 2;
-    group.add(lash);
-  }
-
-  // Travesaño superior (Tendedero)
-  const topBar = new THREE.Mesh(sharedCrossGeo, woodMat);
-  topBar.rotation.z = Math.PI / 2;
-  topBar.position.set(0, tripodHeight - 0.04, 0);
-  topBar.castShadow = true;
-  group.add(topBar);
-
-  // 2 Travesaños inferiores paralelos (Zapatero elevado)
-  for (const bz of [-0.11, 0.11]) {
-    const bar = new THREE.Mesh(sharedCrossGeo, woodMat);
-    bar.rotation.z = Math.PI / 2;
-    bar.position.set(0, 0.24, bz);
-    bar.castShadow = true;
-    group.add(bar);
-  }
-
-  // 2 Toallas colgadas con color acorde al sector
   const clothColors = type === 'varones' ? [0x38bdf8, 0x1d4ed8] : [0xf43f5e, 0xa855f7];
-  [-0.28, 0.24].forEach((tx, idx) => {
-    const towelMat = getCanvasMaterial(clothColors[idx], { roughness: 0.9 });
-    const t1 = new THREE.Mesh(sharedClothGeo, towelMat);
-    t1.position.set(tx, tripodHeight - 0.27, 0.03);
-    t1.castShadow = true;
-    group.add(t1);
+  const tLeft = new THREE.Mesh(sharedClothLeftGeo, getCanvasMaterial(clothColors[0], { roughness: 0.9 }));
+  tLeft.castShadow = true;
+  group.add(tLeft);
 
-    const t2 = new THREE.Mesh(sharedClothGeo, towelMat);
-    t2.position.set(tx, tripodHeight - 0.27, -0.03);
-    t2.castShadow = true;
-    group.add(t2);
-  });
-
-  // 2 Pares de zapatos en el zapatero elevado
-  [-0.30, 0.26].forEach(px => {
-    for (const dx of [-0.065, 0.065]) {
-      const shoe = new THREE.Mesh(sharedShoeGeo, shoeMat);
-      shoe.position.set(px + dx, 0.29, 0);
-      shoe.castShadow = true;
-      group.add(shoe);
-    }
-  });
+  const tRight = new THREE.Mesh(sharedClothRightGeo, getCanvasMaterial(clothColors[1], { roughness: 0.9 }));
+  tRight.castShadow = true;
+  group.add(tRight);
 
   group.userData = {
     title: `Tendedero-Zapatero #${id} (${type === 'varones' ? 'Varones' : 'Mujeres'} · ${claseNombre})`,
