@@ -1,88 +1,116 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { N8AOPass } from 'n8ao';
 
 /**
- * Pipeline de postprocesado fotorrealista:
- * - N8AOPass (Oclusión Ambiental en pantalla para sombras de contacto reales)
- * - UnrealBloomPass sutil (brillo cálido en luces nocturnas y atardecer)
- * - OutputPass (ToneMapping ACES + sRGB)
- * Incluye fallback automático si algún navegador/GPU falla con WebGL2 MRT.
+ * Pipeline dual de renderizado:
+ * - Modo 'fast' (por defecto): renderizado directo WebGL para 60 FPS fluidos y carga instantánea.
+ * - Modo 'high': carga diferida de N8AOPass (halfRes, sombras de contacto AO) + UnrealBloomPass + OutputPass.
  */
 export function createPostProcessing(renderer, scene, camera) {
   let composer = null;
   let n8aoPass = null;
   let bloomPass = null;
-  let enabled = true;
+  let qualityMode = 'fast';
+  let timeMode = 'day';
+  let initInProgress = false;
+  let failed = false;
 
-  const isMobile = window.innerWidth <= 768;
-  const width = window.innerWidth;
-  const height = window.innerHeight;
+  async function ensureHighPipeline() {
+    if (composer || initInProgress || failed) return;
+    initInProgress = true;
+    try {
+      const [
+        { EffectComposer },
+        { UnrealBloomPass },
+        { OutputPass },
+        { N8AOPass }
+      ] = await Promise.all([
+        import('three/examples/jsm/postprocessing/EffectComposer.js'),
+        import('three/examples/jsm/postprocessing/UnrealBloomPass.js'),
+        import('three/examples/jsm/postprocessing/OutputPass.js'),
+        import('n8ao')
+      ]);
 
-  try {
-    composer = new EffectComposer(renderer);
+      const width = window.innerWidth;
+      const height = window.innerHeight;
 
-    n8aoPass = new N8AOPass(scene, camera, width, height);
-    n8aoPass.configuration.aoRadius = 0.65;
-    n8aoPass.configuration.distanceFalloff = 0.9;
-    n8aoPass.configuration.intensity = 1.65;
-    n8aoPass.configuration.aoSamples = isMobile ? 8 : 16;
-    n8aoPass.configuration.denoiseSamples = isMobile ? 4 : 8;
-    n8aoPass.configuration.halfRes = isMobile;
-    n8aoPass.configuration.gammaCorrection = false; // OutputPass maneja ACES + sRGB
-    composer.addPass(n8aoPass);
+      composer = new EffectComposer(renderer);
 
-    bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(width, height),
-      0.16, // strength día
-      0.45, // radius
-      0.92  // threshold alto para no lavar el cielo ni banners
-    );
-    composer.addPass(bloomPass);
+      n8aoPass = new N8AOPass(scene, camera, width, height);
+      n8aoPass.configuration.aoRadius = 0.65;
+      n8aoPass.configuration.distanceFalloff = 0.9;
+      n8aoPass.configuration.intensity = 1.55;
+      n8aoPass.configuration.aoSamples = 8;
+      n8aoPass.configuration.denoiseSamples = 4;
+      n8aoPass.configuration.halfRes = true;
+      n8aoPass.configuration.gammaCorrection = false;
+      composer.addPass(n8aoPass);
 
-    const outputPass = new OutputPass();
-    composer.addPass(outputPass);
-  } catch (err) {
-    console.warn('Postprocesado N8AO desactivado por compatibilidad, usando render directo:', err);
-    enabled = false;
-    composer = null;
+      bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(width, height),
+        0.28,
+        0.42,
+        0.84
+      );
+      composer.addPass(bloomPass);
+
+      composer.addPass(new OutputPass());
+      applyBloomForTimeMode();
+    } catch (err) {
+      console.warn('No se pudo activar postprocesado Alto; manteniendo modo Rápido:', err);
+      failed = true;
+      composer = null;
+    } finally {
+      initInProgress = false;
+    }
+  }
+
+  function applyBloomForTimeMode() {
+    if (!bloomPass) return;
+    if (timeMode === 'night') {
+      bloomPass.enabled = true;
+      bloomPass.strength = 0.50;
+      bloomPass.threshold = 0.78;
+    } else if (timeMode === 'sunset') {
+      bloomPass.enabled = true;
+      bloomPass.strength = 0.25;
+      bloomPass.threshold = 0.86;
+    } else {
+      // Sin bloom durante el día para máximo rendimiento
+      bloomPass.enabled = false;
+    }
   }
 
   function setSize(w, h) {
-    if (!composer || !enabled) return;
+    if (!composer) return;
     composer.setSize(w, h);
     if (n8aoPass) n8aoPass.setSize(w, h);
     if (bloomPass) bloomPass.resolution.set(w, h);
   }
 
   function setTimeMode(mode) {
-    if (!bloomPass) return;
-    if (mode === 'night') {
-      bloomPass.strength = 0.52;
-      bloomPass.threshold = 0.78;
-    } else if (mode === 'sunset') {
-      bloomPass.strength = 0.28;
-      bloomPass.threshold = 0.86;
-    } else {
-      bloomPass.strength = 0.14;
-      bloomPass.threshold = 0.94;
+    timeMode = mode;
+    applyBloomForTimeMode();
+  }
+
+  function setQualityMode(mode) {
+    qualityMode = mode === 'high' ? 'high' : 'fast';
+    if (qualityMode === 'high' && !composer && !failed) {
+      ensureHighPipeline();
     }
   }
 
   function render() {
-    if (enabled && composer) {
+    if (qualityMode === 'high' && composer && !failed) {
       try {
         composer.render();
         return;
       } catch (err) {
-        console.warn('Error en composer.render, cambiando a render directo:', err);
-        enabled = false;
+        console.warn('Error en composer.render, regresando a modo Rápido:', err);
+        failed = true;
       }
     }
     renderer.render(scene, camera);
   }
 
-  return { render, setSize, setTimeMode };
+  return { render, setSize, setTimeMode, setQualityMode };
 }

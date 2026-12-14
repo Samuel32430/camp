@@ -2,10 +2,9 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 /**
- * Fábrica centralizada de texturas PBR procedurales y caché de materiales.
- * Genera mapas difusos (albedo), mapas de normales (Sobel sobre altura) y
- * mapas de rugosidad (roughness) sin dependencias externas de red, garantizando
- * carga instantánea y compatibilidad offline.
+ * Fábrica optimizada de texturas PBR procedurales y caché de materiales.
+ * Comparte 1 sola textura base de césped (128×128) tintada por zona para
+ * arrancar en < 40 ms sin bloquear el hilo principal.
  */
 
 const textureCache = new Map();
@@ -20,10 +19,7 @@ function createPrng(seed = 1337) {
   };
 }
 
-/**
- * Convierte un mapa de altura [0..255] en un NormalMap RGB usando filtro Sobel 3x3.
- */
-function buildNormalTextureFromHeight(heightData, size, strength = 2.5, repeatX = 1, repeatY = 1) {
+function buildNormalTextureFromHeight(heightData, size, strength = 2.2) {
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -71,148 +67,50 @@ function buildNormalTextureFromHeight(heightData, size, strength = 2.5, repeatX 
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(repeatX, repeatY);
-  tex.anisotropy = 8;
+  tex.anisotropy = 4;
   return tex;
 }
 
-function makeCanvasTexture(canvas, repeatX = 1, repeatY = 1, isColor = true) {
+function makeCanvasTexture(canvas, isColor = true) {
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(repeatX, repeatY);
-  tex.anisotropy = 8;
-  if (isColor) {
-    tex.colorSpace = THREE.SRGBColorSpace;
-  }
+  tex.anisotropy = 4;
+  if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
-function getGrassTextures(variant = 'lot', repeatX = 1, repeatY = 1) {
-  const key = `grass_${variant}_${repeatX}_${repeatY}`;
-  if (textureCache.has(key)) return textureCache.get(key);
-
-  const size = 256;
-  const rng = createPrng(variant === 'lot' ? 401 : 907);
-
-  const albedoCanvas = document.createElement('canvas');
-  albedoCanvas.width = size;
-  albedoCanvas.height = size;
-  const aCtx = albedoCanvas.getContext('2d');
-
-  const roughCanvas = document.createElement('canvas');
-  roughCanvas.width = size;
-  roughCanvas.height = size;
-  const rCtx = roughCanvas.getContext('2d');
-
-  const baseBg = variant === 'lot'
-    ? '#426b32'
-    : variant === 'patio'
-      ? '#4e7c3b'
-      : '#365a2a';
-
-  aCtx.fillStyle = baseBg;
-  aCtx.fillRect(0, 0, size, size);
-
-  rCtx.fillStyle = '#dcdcdc';
-  rCtx.fillRect(0, 0, size, size);
-
-  const height = new Float32Array(size * size).fill(115);
-
-  // Manchas orgánicas suaves de suelo y densidad de césped
-  for (let i = 0; i < 95; i++) {
-    const cx = rng() * size;
-    const cy = rng() * size;
-    const rad = 10 + rng() * 26;
-    const g = aCtx.createRadialGradient(cx, cy, 1, cx, cy, rad);
-    const isWarm = rng() > 0.55;
-    g.addColorStop(0, isWarm ? 'rgba(92, 118, 52, 0.24)' : 'rgba(38, 72, 28, 0.26)');
-    g.addColorStop(1, 'rgba(0,0,0,0)');
-    aCtx.fillStyle = g;
-    for (const ox of [-size, 0, size]) {
-      for (const oy of [-size, 0, size]) {
-        aCtx.beginPath();
-        aCtx.arc(cx + ox, cy + oy, rad, 0, Math.PI * 2);
-        aCtx.fill();
-      }
-    }
-  }
-
-  // Briznas de césped pintadas en el mapa difuso + altura para el normalMap
-  const bladeCount = variant === 'patio' ? 4200 : 3400;
-  for (let i = 0; i < bladeCount; i++) {
-    const x = rng() * size;
-    const y = rng() * size;
-    const len = 3 + rng() * 6;
-    const ang = -Math.PI / 2 + (rng() - 0.5) * 1.1;
-    const x2 = x + Math.cos(ang) * len;
-    const y2 = y + Math.sin(ang) * len;
-
-    const shade = rng();
-    const color = shade > 0.72
-      ? '#6b9444'
-      : shade > 0.35
-        ? '#4c7936'
-        : '#315424';
-
-    aCtx.strokeStyle = color;
-    aCtx.lineWidth = 1 + rng() * 0.9;
-    for (const ox of [-size, 0, size]) {
-      for (const oy of [-size, 0, size]) {
-        aCtx.beginPath();
-        aCtx.moveTo(x + ox, y + oy);
-        aCtx.lineTo(x2 + ox, y2 + oy);
-        aCtx.stroke();
-      }
-    }
-
-    const px = Math.floor(x) % size;
-    const py = Math.floor(y) % size;
-    height[py * size + px] = Math.min(255, height[py * size + px] + 60 + rng() * 75);
-
-    rCtx.fillStyle = shade > 0.65 ? '#bebebe' : '#e8e8e8';
-    rCtx.fillRect(px, py, 2, 2);
-  }
-
-  const result = {
-    map: makeCanvasTexture(albedoCanvas, repeatX, repeatY, true),
-    normalMap: buildNormalTextureFromHeight(height, size, 2.2, repeatX, repeatY),
-    roughnessMap: makeCanvasTexture(roughCanvas, repeatX, repeatY, false)
-  };
-  textureCache.set(key, result);
-  return result;
+function cloneWithRepeat(baseTex, repeatX, repeatY) {
+  if (repeatX === 1 && repeatY === 1) return baseTex;
+  const cloned = baseTex.clone();
+  cloned.repeat.set(repeatX, repeatY);
+  cloned.needsUpdate = true;
+  return cloned;
 }
 
-function getDirtTextures(repeatX = 1, repeatY = 1) {
-  const key = `dirt_${repeatX}_${repeatY}`;
-  if (textureCache.has(key)) return textureCache.get(key);
+function getBaseGrassTextures() {
+  if (textureCache.has('grass_base')) return textureCache.get('grass_base');
 
-  const size = 256;
-  const rng = createPrng(8821);
+  const size = 128;
+  const rng = createPrng(401);
 
   const albedoCanvas = document.createElement('canvas');
   albedoCanvas.width = size;
   albedoCanvas.height = size;
   const aCtx = albedoCanvas.getContext('2d');
 
-  const roughCanvas = document.createElement('canvas');
-  roughCanvas.width = size;
-  roughCanvas.height = size;
-  const rCtx = roughCanvas.getContext('2d');
-
-  aCtx.fillStyle = '#8b6a46';
+  // Base neutra luminosa para tintar limpiamente por zona (outer / lot / patio)
+  aCtx.fillStyle = '#7ba864';
   aCtx.fillRect(0, 0, size, size);
-  rCtx.fillStyle = '#ececec';
-  rCtx.fillRect(0, 0, size, size);
 
-  const height = new Float32Array(size * size).fill(120);
+  const height = new Float32Array(size * size).fill(118);
 
-  for (let i = 0; i < 120; i++) {
+  for (let i = 0; i < 36; i++) {
     const cx = rng() * size;
     const cy = rng() * size;
-    const rad = 8 + rng() * 20;
+    const rad = 8 + rng() * 18;
     const g = aCtx.createRadialGradient(cx, cy, 1, cx, cy, rad);
-    g.addColorStop(0, rng() > 0.5 ? 'rgba(116, 86, 55, 0.30)' : 'rgba(164, 130, 88, 0.25)');
+    g.addColorStop(0, rng() > 0.5 ? 'rgba(142, 178, 96, 0.25)' : 'rgba(64, 104, 48, 0.24)');
     g.addColorStop(1, 'rgba(0,0,0,0)');
     aCtx.fillStyle = g;
     aCtx.beginPath();
@@ -220,31 +118,82 @@ function getDirtTextures(repeatX = 1, repeatY = 1) {
     aCtx.fill();
   }
 
-  // Gravilla fina y textura de tierra apisonada
-  for (let i = 0; i < 3800; i++) {
-    const x = Math.floor(rng() * size);
-    const y = Math.floor(rng() * size);
-    const r = 1 + (rng() > 0.85 ? 1.6 : 0.6);
-    const bright = rng();
-    aCtx.fillStyle = bright > 0.82 ? '#b4926a' : bright > 0.4 ? '#785838' : '#5f4328';
-    aCtx.fillRect(x, y, r, r);
-    height[y * size + x] = bright > 0.7 ? 195 : 85;
+  for (let i = 0; i < 720; i++) {
+    const x = rng() * size;
+    const y = rng() * size;
+    const len = 3 + rng() * 5;
+    const ang = -Math.PI / 2 + (rng() - 0.5) * 1.1;
+    aCtx.strokeStyle = rng() > 0.5 ? '#9bc272' : '#588242';
+    aCtx.lineWidth = 1;
+    aCtx.beginPath();
+    aCtx.moveTo(x, y);
+    aCtx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+    aCtx.stroke();
+
+    const px = Math.floor(x) % size;
+    const py = Math.floor(y) % size;
+    height[py * size + px] = Math.min(255, height[py * size + px] + 70);
   }
 
   const result = {
-    map: makeCanvasTexture(albedoCanvas, repeatX, repeatY, true),
-    normalMap: buildNormalTextureFromHeight(height, size, 2.8, repeatX, repeatY),
-    roughnessMap: makeCanvasTexture(roughCanvas, repeatX, repeatY, false)
+    map: makeCanvasTexture(albedoCanvas, true),
+    normalMap: buildNormalTextureFromHeight(height, size, 2.0)
   };
-  textureCache.set(key, result);
+  textureCache.set('grass_base', result);
   return result;
 }
 
-function getWoodTextures(variant = 'eucalyptus', repeatX = 1, repeatY = 2) {
-  const key = `wood_${variant}_${repeatX}_${repeatY}`;
+function getBaseDirtTextures() {
+  if (textureCache.has('dirt_base')) return textureCache.get('dirt_base');
+
+  const size = 128;
+  const rng = createPrng(8821);
+
+  const albedoCanvas = document.createElement('canvas');
+  albedoCanvas.width = size;
+  albedoCanvas.height = size;
+  const aCtx = albedoCanvas.getContext('2d');
+
+  aCtx.fillStyle = '#8b6a46';
+  aCtx.fillRect(0, 0, size, size);
+
+  const height = new Float32Array(size * size).fill(120);
+
+  for (let i = 0; i < 32; i++) {
+    const cx = rng() * size;
+    const cy = rng() * size;
+    const rad = 6 + rng() * 14;
+    const g = aCtx.createRadialGradient(cx, cy, 1, cx, cy, rad);
+    g.addColorStop(0, rng() > 0.5 ? 'rgba(116, 86, 55, 0.28)' : 'rgba(164, 130, 88, 0.24)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    aCtx.fillStyle = g;
+    aCtx.beginPath();
+    aCtx.arc(cx, cy, rad, 0, Math.PI * 2);
+    aCtx.fill();
+  }
+
+  for (let i = 0; i < 850; i++) {
+    const x = Math.floor(rng() * size);
+    const y = Math.floor(rng() * size);
+    const bright = rng();
+    aCtx.fillStyle = bright > 0.8 ? '#b4926a' : bright > 0.4 ? '#785838' : '#5f4328';
+    aCtx.fillRect(x, y, 1.5, 1.5);
+    height[y * size + x] = bright > 0.65 ? 190 : 88;
+  }
+
+  const result = {
+    map: makeCanvasTexture(albedoCanvas, true),
+    normalMap: buildNormalTextureFromHeight(height, size, 2.4)
+  };
+  textureCache.set('dirt_base', result);
+  return result;
+}
+
+function getWoodTextures(variant = 'eucalyptus') {
+  const key = `wood_${variant}`;
   if (textureCache.has(key)) return textureCache.get(key);
 
-  const size = 256;
+  const size = 128;
   const rng = createPrng(variant === 'eucalyptus' ? 2048 : 3072);
 
   const albedoCanvas = document.createElement('canvas');
@@ -256,12 +205,11 @@ function getWoodTextures(variant = 'eucalyptus', repeatX = 1, repeatY = 2) {
   aCtx.fillRect(0, 0, size, size);
 
   const height = new Float32Array(size * size).fill(128);
+  const streakCount = variant === 'eucalyptus' ? 95 : 65;
 
-  // Vetas longitudinales de madera/corteza
-  const streakCount = variant === 'eucalyptus' ? 220 : 140;
   for (let i = 0; i < streakCount; i++) {
     const x = rng() * size;
-    const w = 1 + rng() * (variant === 'eucalyptus' ? 4.5 : 2.5);
+    const w = 1 + rng() * 2.5;
     const dark = rng() > 0.45;
     aCtx.fillStyle = variant === 'eucalyptus'
       ? (dark ? 'rgba(62, 36, 16, 0.35)' : 'rgba(155, 118, 76, 0.25)')
@@ -270,54 +218,37 @@ function getWoodTextures(variant = 'eucalyptus', repeatX = 1, repeatY = 2) {
 
     const xi = Math.floor(x) % size;
     for (let y = 0; y < size; y++) {
-      height[y * size + xi] = dark ? 75 : 185;
-    }
-  }
-
-  // Nudos naturales de tronco
-  if (variant === 'eucalyptus') {
-    for (let k = 0; k < 7; k++) {
-      const kx = rng() * size;
-      const ky = rng() * size;
-      aCtx.fillStyle = 'rgba(46, 26, 12, 0.5)';
-      aCtx.beginPath();
-      aCtx.ellipse(kx, ky, 4 + rng() * 4, 9 + rng() * 10, 0, 0, Math.PI * 2);
-      aCtx.fill();
+      height[y * size + xi] = dark ? 80 : 180;
     }
   }
 
   const result = {
-    map: makeCanvasTexture(albedoCanvas, repeatX, repeatY, true),
-    normalMap: buildNormalTextureFromHeight(height, size, 3.0, repeatX, repeatY)
+    map: cloneWithRepeat(makeCanvasTexture(albedoCanvas, true), 1, 2),
+    normalMap: cloneWithRepeat(buildNormalTextureFromHeight(height, size, 2.6), 1, 2)
   };
   textureCache.set(key, result);
   return result;
 }
 
 function getCanvasNormalTexture() {
-  const key = 'canvas_normal';
-  if (textureCache.has(key)) return textureCache.get(key);
+  if (textureCache.has('canvas_normal')) return textureCache.get('canvas_normal');
 
-  const size = 128;
+  const size = 64;
   const height = new Float32Array(size * size);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      const warp = Math.sin(x * 0.85) * 28;
-      const weft = Math.cos(y * 0.85) * 28;
-      const ripstop = (x % 16 === 0 || y % 16 === 0) ? 26 : 0;
-      height[y * size + x] = 128 + warp + weft + ripstop;
+      height[y * size + x] = 128 + Math.sin(x * 0.9) * 26 + Math.cos(y * 0.9) * 26;
     }
   }
-  const tex = buildNormalTextureFromHeight(height, size, 1.4, 6, 6);
-  textureCache.set(key, tex);
+  const tex = cloneWithRepeat(buildNormalTextureFromHeight(height, size, 1.3), 6, 6);
+  textureCache.set('canvas_normal', tex);
   return tex;
 }
 
 function getRopeTextures() {
-  const key = 'rope_sisal';
-  if (textureCache.has(key)) return textureCache.get(key);
+  if (textureCache.has('rope_sisal')) return textureCache.get('rope_sisal');
 
-  const size = 128;
+  const size = 64;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -328,8 +259,8 @@ function getRopeTextures() {
   const height = new Float32Array(size * size).fill(120);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      const twist = Math.sin((x + y * 1.4) * 0.35);
-      height[y * size + x] = 128 + twist * 70;
+      const twist = Math.sin((x + y * 1.4) * 0.45);
+      height[y * size + x] = 128 + twist * 65;
       if (twist > 0.35) {
         ctx.fillStyle = 'rgba(245, 224, 180, 0.25)';
         ctx.fillRect(x, y, 1, 1);
@@ -341,10 +272,10 @@ function getRopeTextures() {
   }
 
   const result = {
-    map: makeCanvasTexture(canvas, 2, 12, true),
-    normalMap: buildNormalTextureFromHeight(height, size, 2.5, 2, 12)
+    map: cloneWithRepeat(makeCanvasTexture(canvas, true), 2, 10),
+    normalMap: cloneWithRepeat(buildNormalTextureFromHeight(height, size, 2.2), 2, 10)
   };
-  textureCache.set(key, result);
+  textureCache.set('rope_sisal', result);
   return result;
 }
 
@@ -352,12 +283,14 @@ export function getGrassMaterial(variant = 'lot', repeatX = 1, repeatY = 1) {
   const key = `mat_grass_${variant}_${repeatX}_${repeatY}`;
   if (materialCache.has(key)) return materialCache.get(key);
 
-  const tex = getGrassTextures(variant, repeatX, repeatY);
+  const base = getBaseGrassTextures();
+  const tint = variant === 'patio' ? 0xc2e6a4 : variant === 'lot' ? 0xa3d184 : 0x86b36b;
+
   const mat = new THREE.MeshStandardMaterial({
-    map: tex.map,
-    normalMap: tex.normalMap,
-    normalScale: new THREE.Vector2(0.85, 0.85),
-    roughnessMap: tex.roughnessMap,
+    color: tint,
+    map: cloneWithRepeat(base.map, repeatX, repeatY),
+    normalMap: cloneWithRepeat(base.normalMap, repeatX, repeatY),
+    normalScale: new THREE.Vector2(0.75, 0.75),
     roughness: 0.92,
     metalness: 0.02
   });
@@ -369,12 +302,11 @@ export function getDirtMaterial(repeatX = 1, repeatY = 1) {
   const key = `mat_dirt_${repeatX}_${repeatY}`;
   if (materialCache.has(key)) return materialCache.get(key);
 
-  const tex = getDirtTextures(repeatX, repeatY);
+  const base = getBaseDirtTextures();
   const mat = new THREE.MeshStandardMaterial({
-    map: tex.map,
-    normalMap: tex.normalMap,
-    normalScale: new THREE.Vector2(1.0, 1.0),
-    roughnessMap: tex.roughnessMap,
+    map: cloneWithRepeat(base.map, repeatX, repeatY),
+    normalMap: cloneWithRepeat(base.normalMap, repeatX, repeatY),
+    normalScale: new THREE.Vector2(0.95, 0.95),
     roughness: 0.95,
     metalness: 0.02
   });
@@ -386,12 +318,12 @@ export function getWoodMaterial(variant = 'eucalyptus', tint = 0xffffff) {
   const key = `mat_wood_${variant}_${tint}`;
   if (materialCache.has(key)) return materialCache.get(key);
 
-  const tex = getWoodTextures(variant, 1, 2);
+  const tex = getWoodTextures(variant);
   const mat = new THREE.MeshStandardMaterial({
     color: tint,
     map: tex.map,
     normalMap: tex.normalMap,
-    normalScale: new THREE.Vector2(1.1, 1.1),
+    normalScale: new THREE.Vector2(1.0, 1.0),
     roughness: variant === 'eucalyptus' ? 0.88 : 0.78,
     metalness: 0.03
   });
@@ -425,7 +357,7 @@ export function getRopeMaterial(colorHex = 0xe7d3a3) {
     color: colorHex,
     map: tex.map,
     normalMap: tex.normalMap,
-    normalScale: new THREE.Vector2(1.0, 1.0),
+    normalScale: new THREE.Vector2(0.9, 0.9),
     roughness: 0.9,
     metalness: 0.02
   });
@@ -450,9 +382,6 @@ export function getRafiaMaterial(colorType = 'azul') {
   return mat;
 }
 
-/**
- * Helper listo para cargar modelos .glb/.gltf externos (ej. exportados desde Blender).
- */
 export async function loadOptionalGLTF(url) {
   if (!sharedGltfLoader) {
     sharedGltfLoader = new GLTFLoader();

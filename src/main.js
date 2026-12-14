@@ -39,17 +39,25 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 
 function getOptimalPixelRatio() {
   const isMobile = window.innerWidth <= 768;
-  return Math.min(window.devicePixelRatio || 1, isMobile ? 1.25 : 1.5);
+  return Math.min(window.devicePixelRatio || 1, isMobile ? 1.2 : 1.5);
 }
 
 renderer.setPixelRatio(getOptimalPixelRatio());
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+// Optimización clave: no recalcular mapas de sombra en cada frame cuando la escena es estática
+renderer.shadowMap.autoUpdate = false;
+renderer.shadowMap.needsUpdate = true;
+
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.02;
 container.appendChild(renderer.domElement);
 
 window.__campRenderer = renderer;
+
+function requestShadowUpdate() {
+  renderer.shadowMap.needsUpdate = true;
+}
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
@@ -62,7 +70,9 @@ controls.maxDistance = 120;
 // 2. TERRENO, ENTORNO, ILUMINACIÓN Y POSTPROCESADO
 // ==========================================
 const terrainController = createTerrain(scene);
-const environmentController = createEnvironment(scene, renderer);
+const environmentController = createEnvironment(scene, renderer, {
+  onTreesLoaded: requestShadowUpdate
+});
 const lightsController = createLights(scene, environmentController);
 const postProcessing = createPostProcessing(renderer, scene, camera);
 
@@ -85,17 +95,23 @@ const layoutManager = createLayoutManager({
   interiorController
 });
 
+layoutManager.onChange(() => {
+  requestShadowUpdate();
+});
+
 const initialLayout = layoutManager.setScenario('opt1');
 camera.position.set(...initialLayout.cameras.iso.pos);
 controls.target.set(...initialLayout.cameras.iso.target);
 controls.update();
+requestShadowUpdate();
 
-// Sincronizar modos de hora (Día / Atardecer / Noche) entre cielo, luces, guirnaldas y bloom
+// Sincronizar modos de hora (Día / Atardecer / Noche)
 const origSetTimeMode = lightsController.setTimeMode;
 lightsController.setTimeMode = (mode) => {
   origSetTimeMode(mode);
   lucesController.setLucesNocturnasMode(mode);
   postProcessing.setTimeMode(mode);
+  requestShadowUpdate();
 };
 
 const cinematicController = createCinematicCamera({
@@ -117,6 +133,8 @@ const hud = setupHUD({
   zonesGroup: terrainController.zonesGroup,
   environmentController,
   lightsController,
+  postProcessing,
+  requestShadowUpdate,
   cinematicController
 });
 
