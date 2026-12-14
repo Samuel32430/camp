@@ -2,12 +2,11 @@ import * as THREE from 'three';
 import { getWoodMaterial, getCanvasMaterial, getRopeMaterial } from './materials.js';
 
 /**
- * Módulos independientes y amplios para los Servicios del Campamento:
+ * Módulos independientes y amplios para los 3 Servicios del Campamento:
  * - Tópico / Salud (4.00 m × 3.40 m)
- * - Puesto de Seguridad (2.80 m × 2.50 m)
  * - Almacén de Logística (4.40 m × 3.40 m)
  * - Mesa / Pérgola de Comunicaciones (3.20 m × 2.60 m)
- * Cada módulo se instancia de forma independiente para que los 3 escenarios los ubiquen y roten según su acceso.
+ * (El puesto de Seguridad fue retirado para liberar el frente amplio.)
  */
 
 export function createTopico(pos = [0, 0, 0], rotY = 0) {
@@ -78,70 +77,6 @@ export function createTopico(pos = [0, 0, 0], rotY = 0) {
       { label: 'Huella Total', val: '4.00 m × 3.40 m (13.6 m²)' },
       { label: 'Equipamiento', val: 'Camilla, suero, botiquín, triaje' },
       { label: 'Acceso', val: 'Directo al corredor principal' }
-    ]
-  };
-
-  return group;
-}
-
-export function createSeguridad(pos = [0, 0, 0], rotY = 0) {
-  const group = new THREE.Group();
-  group.name = 'Servicio_Seguridad';
-  group.position.set(pos[0], pos[1], pos[2]);
-  group.rotation.y = rotY;
-
-  const woodMat = getWoodMaterial('eucalyptus');
-  const roofMat = getCanvasMaterial(0x1e293b, { roughness: 0.72 });
-
-  const w = 2.4;
-  const d = 2.1;
-
-  for (const px of [-w / 2 + 0.15, w / 2 - 0.15]) {
-    for (const pz of [-d / 2 + 0.15, d / 2 - 0.15]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 2.25, 8), woodMat);
-      post.position.set(px, 1.125, pz);
-      post.castShadow = true;
-      group.add(post);
-    }
-  }
-
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.25, 0.08, d + 0.25), roofMat);
-  roof.position.set(0, 2.28, 0);
-  roof.rotation.x = 0.05;
-  roof.castShadow = true;
-  group.add(roof);
-
-  // Escritorio de registro y control
-  const desk = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.82, 0.55), woodMat);
-  desk.position.set(0, 0.41, 0.15);
-  desk.castShadow = true;
-  group.add(desk);
-
-  // Extintor + conos de seguridad
-  const ext = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.08, 0.08, 0.46, 10),
-    new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.4 })
-  );
-  ext.position.set(0.82, 0.23, 0.55);
-  ext.castShadow = true;
-  group.add(ext);
-
-  const coneMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.5 });
-  for (const cx of [-0.9, 0.9]) {
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.36, 10), coneMat);
-    cone.position.set(cx, 0.18, d / 2 - 0.15);
-    cone.castShadow = true;
-    group.add(cone);
-  }
-
-  group.userData = {
-    title: 'Puesto de Seguridad y Control',
-    category: 'Vigilancia 24h y Evacuación',
-    desc: 'Garita de control de ingresos junto a la portada, registro de salidas y equipo contra incendios.',
-    specs: [
-      { label: 'Huella Total', val: '2.80 m × 2.50 m (7.0 m²)' },
-      { label: 'Equipamiento', val: 'Escritorio control, extintor, conos' },
-      { label: 'Función', val: 'Control de acceso y ruta de evacuación' }
     ]
   };
 

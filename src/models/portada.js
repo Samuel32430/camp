@@ -382,17 +382,17 @@ export function createPortada() {
 
   const beamY = 2.95;
 
-  // 1. Dos Trípodes Principales (X = -2.50 m y X = +2.50 m)
-  const leftMain = createTripodStructure(-2.50, 0, beamY + 0.05, 1.15, 0.055, 0, woodMat, ropeMat);
-  const rightMain = createTripodStructure(2.50, 0, beamY + 0.05, 1.15, 0.055, 0, woodMat, ropeMat);
+  // 1. Dos Trípodes Principales (X = -2.35 m y X = +2.35 m) en línea recta frontal
+  const leftMain = createTripodStructure(-2.35, 0, beamY + 0.05, 1.05, 0.055, 0, woodMat, ropeMat);
+  const rightMain = createTripodStructure(2.35, 0, beamY + 0.05, 1.05, 0.055, 0, woodMat, ropeMat);
   portadaGroup.add(leftMain.tripod);
   portadaGroup.add(rightMain.tripod);
 
-  // 2. Palo Largo Superior (5.00 m entre trípodes, 5.80 m total con voladizos)
+  // 2. Palo Largo Superior (5.00 m entre trípodes, 5.60 m total con voladizos)
   addPoleBetween(
     portadaGroup,
-    new THREE.Vector3(-2.90, beamY, 0),
-    new THREE.Vector3( 2.90, beamY, 0),
+    new THREE.Vector3(-2.80, beamY, 0),
+    new THREE.Vector3( 2.80, beamY, 0),
     0.052,
     0.056,
     woodMat
@@ -404,55 +404,55 @@ export function createPortada() {
 
   // 4. Letrero colgante "ORIÓN" bordeado en driza + 1 sola fila de banderines de Perú
   createHangingOrionSign(portadaGroup, beamY, ropeMat);
-  createSinglePennantGarland(portadaGroup, -2.42, -1.10, beamY, ropeMat);
-  createSinglePennantGarland(portadaGroup,  1.10,  2.42, beamY, ropeMat);
+  createSinglePennantGarland(portadaGroup, -2.28, -1.08, beamY, ropeMat);
+  createSinglePennantGarland(portadaGroup,  1.08,  2.28, beamY, ropeMat);
 
   // 5. Banners triangulares frontales en los 2 trípodes principales
   const texLeftMain = createMainTripodBannerTexture('left');
   const texRightMain = createMainTripodBannerTexture('right');
 
   const frontBannerTop = new THREE.Vector3(0, beamY - 0.10, 0.05);
-  const frontBannerL = new THREE.Vector3(-0.78, 0.14, 0.56);
-  const frontBannerR = new THREE.Vector3( 0.78, 0.14, 0.56);
+  const frontBannerL = new THREE.Vector3(-0.72, 0.14, 0.51);
+  const frontBannerR = new THREE.Vector3( 0.72, 0.14, 0.51);
 
   leftMain.tripod.add(createTriangularBannerMesh(frontBannerTop, frontBannerL, frontBannerR, texLeftMain));
   rightMain.tripod.add(createTriangularBannerMesh(frontBannerTop, frontBannerL, frontBannerR, texRightMain));
 
-  // 6. Alas Culturales Anguladas (4 banners triangulares reales del norte del Perú)
+  // 6. Alas Culturales 100% HORIZONTALES en el frontis (Z = 0, yaw = 0, sin meterse hacia adentro)
   const wingSpecs = [
-    // Ala Izquierda (mirando hacia el frente-izquierda)
+    // Ala Izquierda en línea recta frontal
     {
-      x: -3.95, z: -0.95, yaw: 0.52,
+      x: -3.90, z: 0, yaw: 0,
       texUrl: '/textures/banners/marinera-nortena.jpg',
       miniFlags: true,
-      connectFrom: new THREE.Vector3(-2.50, beamY, 0)
+      connectFrom: new THREE.Vector3(-2.35, beamY, 0)
     },
     {
-      x: -5.35, z: -2.05, yaw: 0.58,
+      x: -5.45, z: 0, yaw: 0,
       texUrl: '/textures/banners/chavin-cabeza-clava.jpg',
       miniFlags: false,
-      connectFrom: new THREE.Vector3(-3.95, 2.38, -0.95)
+      connectFrom: new THREE.Vector3(-3.90, 2.38, 0)
     },
-    // Ala Derecha (mirando hacia el frente-derecha)
+    // Ala Derecha en línea recta frontal
     {
-      x: 3.95, z: -0.95, yaw: -0.52,
+      x: 3.90, z: 0, yaw: 0,
       texUrl: '/textures/banners/moche-caballitos.jpg',
       miniFlags: true,
-      connectFrom: new THREE.Vector3(2.50, beamY, 0)
+      connectFrom: new THREE.Vector3(2.35, beamY, 0)
     },
     {
-      x: 5.35, z: -2.05, yaw: -0.58,
+      x: 5.45, z: 0, yaw: 0,
       texUrl: '/textures/banners/moche-huaco.jpg',
       miniFlags: false,
-      connectFrom: new THREE.Vector3(3.95, 2.38, -0.95)
+      connectFrom: new THREE.Vector3(3.90, 2.38, 0)
     }
   ];
 
   wingSpecs.forEach(w => {
-    const wing = createTripodStructure(w.x, w.z, 2.38, 1.05, 0.036, w.yaw, woodMat, ropeMat);
+    const wing = createTripodStructure(w.x, w.z, 2.38, 0.88, 0.036, w.yaw, woodMat, ropeMat);
     portadaGroup.add(wing.tripod);
 
-    // Barra/cuerda superior conectando el ala con el trípode vecino
+    // Barra/cuerda superior conectando en horizontal con el trípode vecino
     addPoleBetween(
       portadaGroup,
       w.connectFrom,
@@ -471,17 +471,17 @@ export function createPortada() {
     tex.anisotropy = 4;
 
     const wTop = new THREE.Vector3(0, 2.28, 0.04);
-    const wLeft = new THREE.Vector3(-0.74, 0.12, 0.52);
-    const wRight = new THREE.Vector3( 0.74, 0.12, 0.52);
+    const wLeft = new THREE.Vector3(-0.62, 0.12, 0.43);
+    const wRight = new THREE.Vector3( 0.62, 0.12, 0.43);
     wing.tripod.add(createTriangularBannerMesh(wTop, wLeft, wRight, tex));
   });
 
   portadaGroup.userData = {
-    title: 'Portada Pionera Club Orión (5.00 m)',
+    title: 'Portada Pionera Horizontal Club Orión (12.00 m)',
     category: 'Acceso Principal y Ceremonial',
-    desc: 'Portada sin pozos con 2 trípodes principales, palo largo de 5.00 m, 2 mástiles de izamiento amarrados a la viga, 1 fila de banderines y 4 banners culturales.',
+    desc: 'Portada horizontal sin pozos cubriendo todo el frente: 2 trípodes principales, viga 5.00 m, 2 mástiles de izamiento, 1 fila de banderines y 4 banners culturales frontales.',
     specs: [
-      { label: 'Ancho Viga', val: '5.00 m (total 5.80 m)' },
+      { label: 'Ancho Total Frente', val: '12.00 m (viga central 5.00 m)' },
       { label: 'Mástiles', val: '2 amarrados a viga (izamiento)' },
       { label: 'Banderines', val: '1 fila única Perú' },
       { label: 'Banners Principales', val: 'Orión/APCE/UPN + PERÚ' },
@@ -493,8 +493,8 @@ export function createPortada() {
     portadaGroup,
     banderasGroup,
     wingEndPoints: {
-      left: new THREE.Vector3(-5.35, 0, -2.05),
-      right: new THREE.Vector3(5.35, 0, -2.05)
+      left: new THREE.Vector3(-5.45, 0, 0),
+      right: new THREE.Vector3(5.45, 0, 0)
     }
   };
 }
