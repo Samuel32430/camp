@@ -157,15 +157,21 @@ body {
 
 .header-badges {
   display: flex;
-  gap: 6px;
-  margin-top: 2px;
-  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 3px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.header-badges::-webkit-scrollbar {
+  display: none;
 }
 
 .badge {
-  font-size: 0.7rem;
+  font-size: 0.67rem;
   font-weight: 600;
-  padding: 2px 7px;
+  padding: 2px 6px;
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.08);
   color: var(--text-muted);
@@ -285,7 +291,7 @@ body {
 /* Sidebar Controls */
 .hud-sidebar {
   position: absolute;
-  top: 86px;
+  top: 90px;
   left: 14px;
   width: 310px;
   max-height: calc(100vh - 140px);
