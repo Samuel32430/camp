@@ -1,155 +1,139 @@
 import * as THREE from 'three';
+import { getWoodMaterial, getRopeMaterial, getCanvasMaterial } from './materials.js';
 
 /**
- * Módulo pionero de Tendedero-Zapatero optimizado con recursos compartidos:
- * - 2 trípodes pequeños de palos de escoba
- * - 1 travesaño horizontal superior (tendedero para ropa y toallas)
- * - 2 travesaños horizontales inferiores paralelos (zapatero elevado del piso)
- * - Toalla y zapatos de campamento para realismo
+ * Módulo pionero combinado de Tendedero + Zapatero (1.15 m × 0.85 m × 1.05 m).
+ * Construido con palos de escoba, amarres en driza, ropa/toallas colgadas y zapatero elevado.
+ * Existen 14 unidades en total (7 Varones + 7 Mujeres), ubicadas entre carpas de la misma clase.
  */
 
-// Geometrías y Materiales compartidos entre los 20 tendederos (ahorro masivo de memoria y GPU VBOs)
-const poleRadius = 0.018; // Radio de palo de escoba
-const tripodHeight = 0.95; // Altura de 95 cm
-const spanLength = 1.10;   // 1.10 m de largo
+const poleRadius = 0.017;
+const tripodHeight = 1.02;
+const spanLength = 1.15;
 
-const sharedWoodMat = new THREE.MeshStandardMaterial({
-  color: 0xc89b65,
-  roughness: 0.85,
-  metalness: 0.05
-});
+let sharedLegGeo = null;
+let sharedCrossGeo = null;
+let sharedShoeGeo = null;
+let sharedLashGeo = null;
+let sharedClothGeo = null;
 
-const sharedRopeMat = new THREE.MeshStandardMaterial({
-  color: 0xfef08a,
-  roughness: 0.9
-});
+function initSharedGeos() {
+  if (sharedLegGeo) return;
+  const legLen = Math.hypot(tripodHeight, 0.36);
+  sharedLegGeo = new THREE.CylinderGeometry(poleRadius * 0.9, poleRadius, legLen, 7);
+  sharedCrossGeo = new THREE.CylinderGeometry(poleRadius * 0.92, poleRadius * 0.92, spanLength + 0.20, 7);
+  sharedShoeGeo = new THREE.BoxGeometry(0.11, 0.08, 0.24);
+  sharedLashGeo = new THREE.TorusGeometry(0.036, 0.009, 6, 10);
 
-const sharedShoeMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.8 });
+  // Toalla/camiseta con caída natural curva
+  const clothGeo = new THREE.PlaneGeometry(0.28, 0.44, 4, 6);
+  const pos = clothGeo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i);
+    const x = pos.getX(i);
+    const wave = Math.sin(x * 16) * 0.016 * (0.5 - y);
+    pos.setZ(i, wave);
+  }
+  clothGeo.computeVertexNormals();
+  sharedClothGeo = clothGeo;
+}
 
-const sharedTowelMatBlue = new THREE.MeshStandardMaterial({
-  color: 0x38bdf8,
-  roughness: 0.9,
-  side: THREE.DoubleSide
-});
-const sharedTowelMatPink = new THREE.MeshStandardMaterial({
-  color: 0xf43f5e,
-  roughness: 0.9,
-  side: THREE.DoubleSide
-});
+const shoeMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 });
 
-const sharedLegGeo = new THREE.CylinderGeometry(poleRadius, poleRadius, tripodHeight + 0.1, 8);
-const sharedKnotGeo = new THREE.TorusGeometry(0.045, 0.02, 6, 12);
-const sharedTopBarGeo = new THREE.CylinderGeometry(poleRadius, poleRadius, spanLength + 0.25, 8);
-const sharedKnotTopGeo = new THREE.CylinderGeometry(0.028, 0.028, 0.06, 8);
-const sharedBottomBarGeo = new THREE.CylinderGeometry(poleRadius * 0.9, poleRadius * 0.9, spanLength + 0.08, 8);
-const sharedTowelGeo = new THREE.PlaneGeometry(0.35, 0.45);
-const sharedShoeGeo = new THREE.BoxGeometry(0.18, 0.09, 0.10);
+export function createTendederoZapatero({
+  id = 1,
+  type = 'varones',
+  claseNombre = 'Unidad',
+  sharedCount = 2,
+  position = [0, 0, 0],
+  rotationY = 0
+} = {}) {
+  initSharedGeos();
 
-export function createTendederoZapatero() {
   const group = new THREE.Group();
-  group.name = 'TendederoZapatero';
+  group.name = `Tendedero_${type}_${id}`;
+  group.position.set(position[0], position[1], position[2]);
+  group.rotation.y = rotationY;
 
-  // Función auxiliar para construir un trípode de 3 palos
-  function createTripod(xOffset) {
-    const tripod = new THREE.Group();
-    tripod.position.x = xOffset;
-    const spread = 0.22; // Apertura de patas
+  const woodMat = getWoodMaterial('broomstick', 0xffffff);
+  const ropeMat = getRopeMaterial(0xe7d3a3);
 
-    // Pata 1 (Frontal izquierda)
-    const leg1 = new THREE.Mesh(sharedLegGeo, sharedWoodMat);
-    leg1.position.set(-spread * 0.7, tripodHeight / 2, spread * 0.7);
-    leg1.rotation.x = 0.22;
-    leg1.rotation.z = -0.22;
-    leg1.castShadow = true;
-    tripod.add(leg1);
+  const halfSpan = spanLength / 2;
 
-    // Pata 2 (Frontal derecha)
-    const leg2 = new THREE.Mesh(sharedLegGeo, sharedWoodMat);
-    leg2.position.set(spread * 0.7, tripodHeight / 2, spread * 0.7);
-    leg2.rotation.x = 0.22;
-    leg2.rotation.z = 0.22;
-    leg2.castShadow = true;
-    tripod.add(leg2);
+  // 2 Trípodes laterales
+  for (const sx of [-halfSpan, halfSpan]) {
+    const apex = new THREE.Vector3(sx, tripodHeight, 0);
+    const feet = [
+      new THREE.Vector3(sx, 0, 0.34),
+      new THREE.Vector3(sx - 0.16, 0, -0.28),
+      new THREE.Vector3(sx + 0.16, 0, -0.28)
+    ];
 
-    // Pata 3 (Trasera)
-    const leg3 = new THREE.Mesh(sharedLegGeo, sharedWoodMat);
-    leg3.position.set(0, tripodHeight / 2, -spread);
-    leg3.rotation.x = -0.26;
-    leg3.castShadow = true;
-    tripod.add(leg3);
+    feet.forEach(foot => {
+      const dir = new THREE.Vector3().subVectors(apex, foot).normalize();
+      const leg = new THREE.Mesh(sharedLegGeo, woodMat);
+      leg.position.copy(foot).lerp(apex, 0.5);
+      leg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+      leg.castShadow = true;
+      group.add(leg);
+    });
 
-    // Amarre de driza en la cúspide del trípode
-    const knot = new THREE.Mesh(sharedKnotGeo, sharedRopeMat);
-    knot.position.set(0, tripodHeight - 0.05, 0);
-    knot.rotation.x = Math.PI / 2;
-    tripod.add(knot);
-
-    return tripod;
+    const lash = new THREE.Mesh(sharedLashGeo, ropeMat);
+    lash.position.copy(apex);
+    lash.rotation.x = Math.PI / 2;
+    group.add(lash);
   }
 
-  // 1. Trípode Izquierdo
-  const leftTripod = createTripod(-spanLength / 2);
-  group.add(leftTripod);
-
-  // 2. Trípode Derecho
-  const rightTripod = createTripod(spanLength / 2);
-  group.add(rightTripod);
-
-  // 3. Travesaño Superior (TENDEDERO para ropa / toallas)
-  const topBar = new THREE.Mesh(sharedTopBarGeo, sharedWoodMat);
+  // Travesaño superior (Tendedero)
+  const topBar = new THREE.Mesh(sharedCrossGeo, woodMat);
   topBar.rotation.z = Math.PI / 2;
   topBar.position.set(0, tripodHeight - 0.04, 0);
   topBar.castShadow = true;
   group.add(topBar);
 
-  // Amarres en los extremos del travesaño superior
-  const knotTopLeft = new THREE.Mesh(sharedKnotTopGeo, sharedRopeMat);
-  knotTopLeft.rotation.z = Math.PI / 2;
-  knotTopLeft.position.set(-spanLength / 2, tripodHeight - 0.04, 0);
-  group.add(knotTopLeft);
+  // 2 Travesaños inferiores paralelos (Zapatero elevado)
+  for (const bz of [-0.11, 0.11]) {
+    const bar = new THREE.Mesh(sharedCrossGeo, woodMat);
+    bar.rotation.z = Math.PI / 2;
+    bar.position.set(0, 0.24, bz);
+    bar.castShadow = true;
+    group.add(bar);
+  }
 
-  const knotTopRight = knotTopLeft.clone();
-  knotTopRight.position.x = spanLength / 2;
-  group.add(knotTopRight);
+  // 2 Toallas colgadas con color acorde al sector
+  const clothColors = type === 'varones' ? [0x38bdf8, 0x1d4ed8] : [0xf43f5e, 0xa855f7];
+  [-0.28, 0.24].forEach((tx, idx) => {
+    const towelMat = getCanvasMaterial(clothColors[idx], { roughness: 0.9 });
+    const t1 = new THREE.Mesh(sharedClothGeo, towelMat);
+    t1.position.set(tx, tripodHeight - 0.27, 0.03);
+    t1.castShadow = true;
+    group.add(t1);
 
-  // 4. Travesaños Inferiores Paralelos (ZAPATERO de 2 palos horizontales)
-  // Palo zapatero frontal
-  const shoeBar1 = new THREE.Mesh(sharedBottomBarGeo, sharedWoodMat);
-  shoeBar1.rotation.z = Math.PI / 2;
-  shoeBar1.position.set(0, 0.18, 0.08);
-  group.add(shoeBar1);
+    const t2 = new THREE.Mesh(sharedClothGeo, towelMat);
+    t2.position.set(tx, tripodHeight - 0.27, -0.03);
+    t2.castShadow = true;
+    group.add(t2);
+  });
 
-  // Palo zapatero posterior
-  const shoeBar2 = new THREE.Mesh(sharedBottomBarGeo, sharedWoodMat);
-  shoeBar2.rotation.z = Math.PI / 2;
-  shoeBar2.position.set(0, 0.18, -0.08);
-  group.add(shoeBar2);
-
-  // 5. Detalles de Realismo: Toalla de secado colgada y calzado sobre el zapatero
-  const towelMat = Math.random() > 0.5 ? sharedTowelMatBlue : sharedTowelMatPink;
-  const towel = new THREE.Mesh(sharedTowelGeo, towelMat);
-  towel.position.set(-0.15, tripodHeight - 0.22, 0.02);
-  towel.castShadow = true;
-  group.add(towel);
-
-  // Zapatos de campamento descansando en el zapatero
-  const shoeLeft = new THREE.Mesh(sharedShoeGeo, sharedShoeMat);
-  shoeLeft.position.set(0.18, 0.22, 0);
-  group.add(shoeLeft);
-
-  const shoeRight = new THREE.Mesh(sharedShoeGeo, sharedShoeMat);
-  shoeRight.position.set(0.32, 0.22, 0);
-  group.add(shoeRight);
+  // 2 Pares de zapatos en el zapatero elevado
+  [-0.30, 0.26].forEach(px => {
+    for (const dx of [-0.065, 0.065]) {
+      const shoe = new THREE.Mesh(sharedShoeGeo, shoeMat);
+      shoe.position.set(px + dx, 0.29, 0);
+      shoe.castShadow = true;
+      group.add(shoe);
+    }
+  });
 
   group.userData = {
-    title: 'Módulo Tendedero-Zapatero Pionero',
-    category: 'Pionerismo / Higiene de Carpa',
-    desc: 'Estructura scout pionera construida con 2 trípodes de palos de escoba, travesaño superior para secado de prendas y doble travesaño horizontal inferior como zapatero aislado del suelo.',
+    title: `Tendedero-Zapatero #${id} (${type === 'varones' ? 'Varones' : 'Mujeres'} · ${claseNombre})`,
+    category: 'Construcción Pionera Compartida',
+    desc: `Módulo combinado de tendedero y zapatero compartido entre ${sharedCount} carpas de la clase ${claseNombre} para optimizar el stock de 126 palos.`,
     specs: [
-      { label: 'Estructura', val: '2 trípodes + 3 largueros' },
-      { label: 'Material', val: 'Palos de escoba y driza' },
-      { label: 'Largo × Alto', val: '1.10 m × 0.95 m' },
-      { label: 'Función', val: 'Tendedero + Zapatero' }
+      { label: 'Clase', val: claseNombre },
+      { label: 'Carpas que atiende', val: `${sharedCount} carpas` },
+      { label: 'Medidas', val: '1.15 m × 0.85 m × 1.02 m' },
+      { label: 'Estructura', val: '2 trípodes + 3 travesaños' }
     ]
   };
 
