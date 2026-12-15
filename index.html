@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Campamento Club Orión - 20m x 18m</title>
+  <title>Campamento Club Orión — DSA 2027 (943.75 m² · 151 Pers.)</title>
   <link rel="stylesheet" href="./src/styles.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -26,14 +26,14 @@
       </div>
       <div>
         <h1 class="header-title">
-          <span class="title-full">Club Orión - Distribución de Campamento</span>
-          <span class="title-mobile">Club Orión</span>
+          <span class="title-full">Club Orión · DSA Campori 2027 (Edición Omega)</span>
+          <span class="title-mobile">Club Orión · 2027</span>
         </h1>
         <div class="header-badges">
-          <span class="badge badge-accent">20.00 m × 18.00 m (360 m²)</span>
-          <span class="badge">25 Carpas</span>
-          <span class="badge">8 Carpas Fondo</span>
-          <span class="badge badge-success">Pasadizos 1.50 m</span>
+          <span class="badge badge-accent">943.75 m² (65 × 15 m)</span>
+          <span class="badge">151 Personas</span>
+          <span class="badge">39 Carpas (3 × 2 m)</span>
+          <span class="badge badge-success" id="header-active-option">Opción 1 · Frente Izq. (15 m)</span>
         </div>
       </div>
     </div>
@@ -56,15 +56,33 @@
     </div>
 
     <div class="hud-section">
+      <div class="section-title">Escenario de Acceso (12 m)</div>
+      <div class="scenario-selector" id="scenario-selector">
+        <button class="btn-scenario active" data-scenario="opt1">
+          <strong>Opción 1 · Frente Izquierdo (15.00 m)</strong>
+          <span>Raya azul oficial del PDF · Formación mirando a portada</span>
+        </button>
+        <button class="btn-scenario" data-scenario="opt2">
+          <strong>Opción 2 · Inferior Derecho (12.50 m)</strong>
+          <span>Bloque 12.5×12.5 m mirando abajo · Acceso frontal sur</span>
+        </button>
+        <button class="btn-scenario" data-scenario="opt3">
+          <strong>Opción 3 · Frente Derecho (12.50 m)</strong>
+          <span>Costado opuesto hacia Rigel / Dirección UPN / SS.HH.</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="hud-section">
       <div class="section-title">Vistas de Cámara</div>
       <div class="grid-buttons">
         <button id="view-iso" class="btn-view active">Isométrica</button>
         <button id="view-top" class="btn-view">Planta 2D</button>
         <button id="view-front" class="btn-view">Portada</button>
         <button id="view-formacion" class="btn-view">Formación</button>
-        <button id="view-patio" class="btn-view">Patio</button>
+        <button id="view-patio" class="btn-view">Corredor</button>
       </div>
-      
+
       <button id="btn-autorotate" class="btn-autorotate" title="Activar/Desactivar giro automático (Espacio)">
         <span>Auto-rotación</span>
       </button>
@@ -77,12 +95,12 @@
     </div>
 
     <div class="hud-section">
-      <div class="section-title">Capas y Elementos</div>
+      <div class="section-title">Capas y Entorno</div>
       <div class="toggle-list">
         <label class="toggle-item">
-          <input type="checkbox" id="toggle-toldo" checked>
+          <input type="checkbox" id="toggle-vegetacion" checked>
           <span class="toggle-custom"></span>
-          <span class="toggle-label">Toldo Continuo</span>
+          <span class="toggle-label">Árboles y Pasto 3D</span>
         </label>
         <label class="toggle-item">
           <input type="checkbox" id="toggle-cotas" checked>
@@ -110,15 +128,15 @@
     <div class="hud-section">
       <div class="section-title">Planificación</div>
       <div class="section-card-summary">
-        <p class="summary-text">8 a 10 personas · Tiempos de armado y desmontaje</p>
+        <p class="summary-text">Lote 3 APCE · Sin toldo · Cerco 160 m</p>
         <button id="btn-open-planificacion" class="btn-summary-action">Ver Planificación</button>
       </div>
     </div>
 
     <div class="hud-section">
-      <div class="section-title">Materiales y Estructura</div>
+      <div class="section-title">Materiales y Palos</div>
       <div class="section-card-summary">
-        <p class="summary-text">Palos y drizas</p>
+        <p class="summary-text">75 palos cerco · 126 palos construcciones</p>
         <button id="btn-open-materiales" class="btn-summary-action">Ver Tabla de Materiales</button>
       </div>
     </div>
@@ -126,8 +144,25 @@
     <div class="hud-section">
       <div class="section-title">Distribución del Terreno</div>
       <div class="section-card-summary">
-        <p class="summary-text">360 m² · 25 carpas organizadas por clases y directiva</p>
+        <p class="summary-text">943.75 m² · 39 carpas · 14 tendederos</p>
         <button id="btn-open-distribucion" class="btn-summary-action">Ver Distribución y Clases</button>
+      </div>
+    </div>
+
+    <div class="hud-section">
+      <div class="section-title">Video y Presentación (IA)</div>
+      <div class="video-actions-grid">
+        <button id="btn-drone-flight" class="btn-video full-span" title="Recorrido automático tipo dron">Vuelo Dron</button>
+        <button id="btn-capture-png" class="btn-video" title="Captura limpia sin HUD para Kling AI">Captura PNG HD</button>
+        <button id="btn-record-webm" class="btn-video" title="Graba un recorrido dron en WebM para InVideo">Grabar Video</button>
+      </div>
+    </div>
+
+    <div class="hud-section">
+      <div class="section-title">Calidad Visual</div>
+      <div class="video-actions-grid">
+        <button id="btn-quality-fast" class="btn-video active" title="Máxima fluidez 60 FPS">Rápido (60 FPS)</button>
+        <button id="btn-quality-high" class="btn-video" title="Activa N8AO y sombras 2K">Alto (N8AO)</button>
       </div>
     </div>
   </aside>
@@ -147,7 +182,7 @@
 
   <div id="inside-mode-bar" class="inside-mode-bar glass-panel hidden">
     <div class="inside-info">
-      <strong>Vista Interior de Carpa</strong>
+      <strong>Vista Interior de Carpa (3.00 × 2.00 m)</strong>
     </div>
     <button id="btn-exit-inside" class="btn-exit-inside">
       Salir
@@ -155,7 +190,6 @@
   </div>
 
   <footer class="hud-footer glass-panel">
-    <!-- Instrucciones de escritorio (ratón / teclado) -->
     <div class="footer-hint desktop-only">
       <span class="hint-key">Clic + Arrastrar:</span> Rotar órbita
     </div>
@@ -172,7 +206,6 @@
       <span class="hint-key">Tecla H:</span> Menú
     </div>
 
-    <!-- Instrucciones móviles (pantalla táctil) -->
     <div class="footer-hint touch-only">
       <span class="hint-key">1 dedo:</span> Rotar
     </div>
@@ -189,13 +222,12 @@
     <div class="info-modal glass-panel">
       <div class="modal-header">
         <div class="modal-title-group">
-          <h2 class="modal-title">Ficha Técnica — Club Orión</h2>
-          <span class="modal-subtitle">Campamento Oficial 20.00 m × 18.00 m (360 m²)</span>
+          <h2 class="modal-title">Ficha Técnica — Club Orión (Edición Omega)</h2>
+          <span class="modal-subtitle">Lote 3 APCE · 65.00 × 15.00 m (recorte 12.50 × 2.50 m) = 943.75 m²</span>
         </div>
         <button id="btn-close-modal" class="btn-modal-close" title="Cerrar (Esc)">×</button>
       </div>
 
-      <!-- Pestañas del Modal -->
       <div class="modal-tabs">
         <button class="modal-tab-btn active" data-tab="tab-planificacion">Planificación</button>
         <button class="modal-tab-btn" data-tab="tab-materiales">Materiales y Palos</button>
@@ -207,20 +239,25 @@
         <div id="tab-planificacion" class="modal-tab-content active">
           <div class="modal-planning-grid">
             <div class="planning-stat-card">
-              <div class="stat-number">8 a 10</div>
-              <div class="stat-caption">Personas para levantar portada</div>
+              <div class="stat-number">151</div>
+              <div class="stat-caption">Personas totales (Lote 3 APCE)</div>
+              <p class="stat-desc">Equivalente a 151 módulos de 2.50 × 2.50 m (6.25 m²/persona) con acceso oficial de 12.00 m.</p>
             </div>
 
             <div class="planning-stat-card">
-              <span class="stat-badge">Tiempos</span>
+              <span class="stat-badge">Tiempos Estimados</span>
               <div class="stat-timeline">
                 <div class="timeline-row">
-                  <span class="timeline-label">Armado Portada + Cerco:</span>
+                  <span class="timeline-label">Armado Portada + Alas Culturales:</span>
                   <span class="timeline-val">1h 30m – 2h 00m</span>
                 </div>
-                <div class="timeline-row mt-3">
-                  <span class="timeline-label">Bajada / Desarmado:</span>
-                  <span class="timeline-val">30m – 45m</span>
+                <div class="timeline-row">
+                  <span class="timeline-label">Cerco Perimetral (160 m, c/ 8 m):</span>
+                  <span class="timeline-val">45m – 1h 00m</span>
+                </div>
+                <div class="timeline-row">
+                  <span class="timeline-label">14 Tendederos-Zapateros:</span>
+                  <span class="timeline-val">1h 00m – 1h 30m</span>
                 </div>
               </div>
             </div>
@@ -229,56 +266,56 @@
 
         <!-- PESTAÑA 2: MATERIALES -->
         <div id="tab-materiales" class="modal-tab-content">
-          <p class="modal-tab-note">Especificaciones de palos y drizas</p>
+          <p class="modal-tab-note">Inventario oficial de palos de escoba, maderos, rafia y banners</p>
           <div class="modal-table-container">
             <table class="modal-table">
               <thead>
                 <tr>
                   <th>Elemento</th>
-                  <th>Cantidad y Largo</th>
-                  <th>Grosor / Diámetro</th>
+                  <th>Cantidad y Medida</th>
+                  <th>Detalle</th>
                 </tr>
               </thead>
               <tbody>
                 <tr>
-                  <td class="col-name">Palos trípodes principales</td>
-                  <td>6 unidades · 3.50 m</td>
-                  <td class="col-spec">10 a 12 cm</td>
+                  <td class="col-name">Portada · Trípodes principales</td>
+                  <td>2 trípodes (6 palos · 3.50 m)</td>
+                  <td class="col-spec">10–12 cm</td>
                 </tr>
                 <tr>
-                  <td class="col-name">Palos diagonales cruzados (X)</td>
-                  <td>2 unidades · 3.00 m</td>
-                  <td class="col-spec">10 a 12 cm</td>
+                  <td class="col-name">Portada · Palo largo superior</td>
+                  <td>1 unidad · 5.00 m (viga)</td>
+                  <td class="col-spec">10–12 cm</td>
                 </tr>
                 <tr>
-                  <td class="col-name">Palo largo</td>
-                  <td>1 unidad · 6.00 m</td>
-                  <td class="col-spec">10 a 12 cm</td>
+                  <td class="col-name">Mástiles de izamiento</td>
+                  <td>2 unidades amarradas a la viga de 5 m</td>
+                  <td class="col-spec">Con polea y driza</td>
                 </tr>
                 <tr>
-                  <td class="col-name">Palos para banderas</td>
-                  <td>2 unidades · 3.50 m</td>
-                  <td class="col-spec">8 a 10 cm</td>
+                  <td class="col-name">Banderines y Letrero ORIÓN</td>
+                  <td>1 sola fila Perú + letras bordeadas en driza</td>
+                  <td class="col-spec">Colgante</td>
                 </tr>
                 <tr>
-                  <td class="col-name">Estacas cerco frontal</td>
-                  <td>12 unidades · 1.20 m</td>
-                  <td class="col-spec">3 a 4 cm</td>
+                  <td class="col-name">Banners en Trípodes y Alas</td>
+                  <td>Orión/APCE/UPN + PERÚ + 4 culturales Norte</td>
+                  <td class="col-spec">6 paneles HD</td>
                 </tr>
                 <tr>
-                  <td class="col-name">Driza portada (amarres)</td>
-                  <td>25 m de driza</td>
-                  <td class="col-spec">6 a 8 mm</td>
+                  <td class="col-name">Palos de escoba · Cerco</td>
+                  <td>75 unidades (trípodes 1.0–1.5 m c/ ~8 m)</td>
+                  <td class="col-spec">Rafia azul/verde</td>
                 </tr>
                 <tr>
-                  <td class="col-name">Driza cerco frontal</td>
-                  <td>30 m de driza</td>
-                  <td class="col-spec">4 a 6 mm</td>
+                  <td class="col-name">Palos de escoba · Construcciones</td>
+                  <td>126 unidades (14 tendederos-zapateros)</td>
+                  <td class="col-spec">Compartidos x clase</td>
                 </tr>
                 <tr class="row-highlight">
-                  <td class="col-name">Medidas de la portada</td>
-                  <td>Frontal: 5.20 m</td>
-                  <td class="col-spec">Altura: 3.00 m</td>
+                  <td class="col-name">Carpas totales</td>
+                  <td>39 carpas (3.00 m × 2.00 m)</td>
+                  <td class="col-spec">15V · 17M · 7 Dir.</td>
                 </tr>
               </tbody>
             </table>
@@ -287,8 +324,8 @@
 
         <!-- PESTAÑA 3: DISTRIBUCIÓN -->
         <div id="tab-distribucion" class="modal-tab-content">
-          <h3 class="modal-section-h3">Asignación de Carpas por Clases</h3>
-          
+          <h3 class="modal-section-h3">39 Carpas y 14 Tendederos-Zapateros por Clase</h3>
+
           <div class="classes-grid">
             <div class="class-card border-compañero">
               <div class="class-header">
@@ -296,8 +333,8 @@
                 <strong class="class-name">Compañero</strong>
               </div>
               <div class="class-detail">
-                <span>2 Varones · 1 Mujeres</span>
-                <strong>3 carpas</strong>
+                <span>4 V (2 Tend.) · 2 M (1 Tend.)</span>
+                <strong>6 carpas · 3 T</strong>
               </div>
             </div>
 
@@ -307,8 +344,8 @@
                 <strong class="class-name">Explorador</strong>
               </div>
               <div class="class-detail">
-                <span>1 Varones · 2 Mujeres</span>
-                <strong>3 carpas</strong>
+                <span>2 V (1 Tend.) · 2 M (1 Tend.)</span>
+                <strong>4 carpas · 2 T</strong>
               </div>
             </div>
 
@@ -318,8 +355,8 @@
                 <strong class="class-name">Pionero</strong>
               </div>
               <div class="class-detail">
-                <span>1 Varones · 2 Mujeres</span>
-                <strong>3 carpas</strong>
+                <span>2 V (1 Tend.) · 6 M (2 Tend.)</span>
+                <strong>8 carpas · 3 T</strong>
               </div>
             </div>
 
@@ -329,8 +366,8 @@
                 <strong class="class-name">Excursionista</strong>
               </div>
               <div class="class-detail">
-                <span>3 Varones · 3 Mujeres</span>
-                <strong>6 carpas</strong>
+                <span>5 V (2 Tend.) · 4 M (2 Tend.)</span>
+                <strong>9 carpas · 4 T</strong>
               </div>
             </div>
 
@@ -340,48 +377,48 @@
                 <strong class="class-name">Guía</strong>
               </div>
               <div class="class-detail">
-                <span>1 Varones · 1 Mujeres</span>
-                <strong>2 carpas</strong>
+                <span>2 V (1 Tend.) · 3 M (1 Tend.)</span>
+                <strong>5 carpas · 2 T</strong>
               </div>
             </div>
 
             <div class="class-card border-reserva">
               <div class="class-header">
                 <span class="class-dot bg-reserva"></span>
-                <strong class="class-name">Reserva / Sobrantes</strong>
+                <strong class="class-name">Directiva</strong>
               </div>
               <div class="class-detail">
-                <span>2 Varones · 1 Mujeres</span>
-                <strong>3 carpas</strong>
+                <span>Sin tendedero asignado</span>
+                <strong>7 carpas</strong>
               </div>
             </div>
           </div>
 
-          <h3 class="modal-section-h3 mt-4">Zonificación General del Terreno</h3>
+          <h3 class="modal-section-h3 mt-4">Áreas y Servicios del Terreno (Sin Toldo)</h3>
           <div class="areas-grid-modal">
             <div class="area-item-modal">
               <span class="area-dot dot-varones"></span>
-              <span>Sector Varones (10 carpas)</span>
+              <span>Sector Varones (15 carpas · 7 tendederos)</span>
             </div>
             <div class="area-item-modal">
               <span class="area-dot dot-mujeres"></span>
-              <span>Sector Mujeres (10 carpas)</span>
+              <span>Sector Mujeres (17 carpas · 7 tendederos)</span>
             </div>
             <div class="area-item-modal">
               <span class="area-dot dot-directiva"></span>
-              <span>Directiva(5 carpas)</span>
+              <span>Directiva / Jefatura (7 carpas)</span>
             </div>
             <div class="area-item-modal">
               <span class="area-dot dot-servicios"></span>
-              <span>Servicios Frontis (Tópico, Seguridad, Logística, Comunicaciones)</span>
+              <span>Tópico/Salud, Logística, Comunicaciones (sin caseta de Seguridad)</span>
             </div>
             <div class="area-item-modal">
               <span class="area-dot dot-patio"></span>
-              <span>Patio Central de Formación (6.80 m libres)</span>
+              <span>Patio de Formación abierto (mirando a Portada)</span>
             </div>
             <div class="area-item-modal">
               <span class="area-dot dot-pasajes"></span>
-              <span>Pasadizos Perimetrales y Transversales (1.50 m libres)</span>
+              <span>Cerco perimetral completo (160 m · c/ 8 m)</span>
             </div>
           </div>
         </div>

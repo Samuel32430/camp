@@ -1,107 +1,139 @@
 import * as THREE from 'three';
+import { getWoodMaterial } from '../models/materials.js';
 
 /**
- * Sistema de Iluminación Nocturna para el campamento:
- * - Guirnalda de luces cálidas suspendidas a lo largo del patio cubierto.
- * - Bombillas LED con efecto de brillo emisivo.
- * - Puntos de luz cálida que iluminan el suelo y las áreas de reunión.
- * - Foco direccional hacia el mástil y las banderas.
- * - Conmutación automática según el modo de tiempo (Día, Atardecer, Noche).
+ * Iluminación Nocturna independiente del toldo (eliminado).
+ * Coloca postes de madera perimetrales con guirnaldas cálidas alrededor del
+ * Patio de Formación, la Portada Pionera y el corredor principal del campamento.
  */
 export function createLucesNocturnas() {
   const group = new THREE.Group();
   group.name = 'LucesNocturnasGroup';
 
-  const cableMat = new THREE.LineBasicMaterial({ color: 0x1f2937, linewidth: 2 });
-
-  // Material de las bombillas (se modula dinámicamente según la hora)
+  const woodMat = getWoodMaterial('eucalyptus');
+  const cableMat = new THREE.LineBasicMaterial({ color: 0x1f2937 });
   const bulbMat = new THREE.MeshStandardMaterial({
     color: 0xffedd5,
     emissive: 0xfbbf24,
     emissiveIntensity: 0.0,
     roughness: 0.2,
-    metalness: 0.1,
-    transparent: true,
-    opacity: 0.85
+    metalness: 0.1
   });
+  const bulbGeo = new THREE.SphereGeometry(0.06, 8, 8);
+  const poleGeo = new THREE.CylinderGeometry(0.032, 0.04, 2.7, 7);
 
-  const bulbGeo = new THREE.SphereGeometry(0.065, 8, 8);
-  const capGeo = new THREE.CylinderGeometry(0.025, 0.035, 0.04, 6);
-  const capMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.8 });
+  let pointLights = [];
+  let currentMode = 'day';
 
-  // 1. Dos tiras paralelas de guirnalda a lo largo del patio
-  const xTiras = [-1.8, 1.8];
-  const zStart = 8.2;
-  const zEnd = -4.5;
-  const numBulbsPerTira = 11;
-  const stepZ = (zEnd - zStart) / (numBulbsPerTira - 1);
-
-  xTiras.forEach((xPos) => {
-    const points = [];
-    for (let i = 0; i < numBulbsPerTira; i++) {
-      const z = zStart + i * stepZ;
-      // Ligera catenaria (caída en el centro de cada tramo)
-      const sag = Math.sin((i / (numBulbsPerTira - 1)) * Math.PI) * 0.18;
-      const y = 3.05 - sag;
-      points.push(new THREE.Vector3(xPos, y, z));
-
-      // Módulo de bombilla
-      const bulbGroup = new THREE.Group();
-      bulbGroup.position.set(xPos, y - 0.05, z);
-
-      const cap = new THREE.Mesh(capGeo, capMat);
-      cap.position.y = 0.04;
-      bulbGroup.add(cap);
-
-      const bulb = new THREE.Mesh(bulbGeo, bulbMat);
-      bulb.position.y = -0.04;
-      bulbGroup.add(bulb);
-
-      group.add(bulbGroup);
-    }
-
-    const lineGeo = new THREE.BufferGeometry().setFromPoints(points);
-    const line = new THREE.Line(lineGeo, cableMat);
-    group.add(line);
-  });
-
-  // 2. Luces puntuales cálidas bajo la cubierta (iluminación ambiental difusa sin sombras costosas)
-  const pointLights = [];
-  const lightZPositions = [6.5, 2.5, -1.0, -4.0];
-
-  lightZPositions.forEach((z, idx) => {
-    const pl = new THREE.PointLight(0xffaa33, 0.0, 8.5, 1.8);
-    pl.position.set(idx % 2 === 0 ? -0.8 : 0.8, 2.85, z);
-    // Optimización: castShadow = false elimina 24 pases de sombra cubemap por frame
-    pl.castShadow = false;
-    group.add(pl);
-    pointLights.push(pl);
-  });
-
-  // Control de intensidad según el tiempo
-  function setLucesNocturnasMode(mode) {
-    if (mode === 'day') {
-      bulbMat.emissiveIntensity = 0.0;
-      bulbMat.opacity = 0.7;
-      pointLights.forEach(pl => { pl.intensity = 0.0; });
-    } else if (mode === 'sunset') {
-      bulbMat.emissiveIntensity = 0.6;
-      bulbMat.opacity = 0.95;
-      pointLights.forEach(pl => { pl.intensity = 0.45; });
-    } else if (mode === 'night') {
-      bulbMat.emissiveIntensity = 2.2;
-      bulbMat.opacity = 1.0;
-      pointLights.forEach(pl => { pl.intensity = 1.45; });
+  function clearGroup() {
+    pointLights = [];
+    while (group.children.length > 0) {
+      const child = group.children[0];
+      group.remove(child);
+      if (child.geometry && child.geometry !== bulbGeo && child.geometry !== poleGeo) {
+        child.geometry.dispose();
+      }
     }
   }
 
-  // Inicializar apagadas para modo día
-  setLucesNocturnasMode('day');
+  function addLightPole(x, z) {
+    const pole = new THREE.Mesh(poleGeo, woodMat);
+    pole.position.set(x, 1.35, z);
+    pole.castShadow = true;
+    group.add(pole);
+    return new THREE.Vector3(x, 2.62, z);
+  }
 
-  // Desactivar raycast para que los clics no abran tarjeta de información sobre las guirnaldas
-  group.traverse(obj => {
-    obj.raycast = () => {};
-  });
+  function addStringBetween(p1, p2, bulbs = 7) {
+    const pts = [];
+    for (let i = 0; i <= 16; i++) {
+      const t = i / 16;
+      const p = new THREE.Vector3().lerpVectors(p1, p2, t);
+      p.y -= Math.sin(t * Math.PI) * 0.28;
+      pts.push(p);
+    }
+    const curve = new THREE.CatmullRomCurve3(pts);
+    group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(curve.getPoints(20)), cableMat));
 
-  return { lucesNocturnasGroup: group, setLucesNocturnasMode };
+    for (let i = 1; i < bulbs; i++) {
+      const pos = curve.getPoint(i / bulbs);
+      const bulb = new THREE.Mesh(bulbGeo, bulbMat);
+      bulb.position.copy(pos);
+      group.add(bulb);
+    }
+  }
+
+  function updateLucesNocturnas(layoutConfig) {
+    clearGroup();
+    if (!layoutConfig || !layoutConfig.formacion) return;
+
+    const f = layoutConfig.formacion;
+    const hx = f.w / 2 - 0.35;
+    const hz = f.d / 2 - 0.35;
+
+    // 4 Postes en las esquinas del Patio de Formación con guirnaldas perimetrales
+    const c1 = addLightPole(f.x - hx, f.z - hz);
+    const c2 = addLightPole(f.x + hx, f.z - hz);
+    const c3 = addLightPole(f.x + hx, f.z + hz);
+    const c4 = addLightPole(f.x - hx, f.z + hz);
+
+    addStringBetween(c1, c2, 8);
+    addStringBetween(c2, c3, 6);
+    addStringBetween(c3, c4, 8);
+    addStringBetween(c4, c1, 6);
+
+    // Puntos de luz cálida en formación, portada y corredor
+    const lightPositions = [
+      [f.x, 2.7, f.z],
+      ...(layoutConfig.avenueLights || [])
+    ];
+
+    lightPositions.forEach(([lx, ly, lz]) => {
+      const pl = new THREE.PointLight(0xffb74d, 0.0, 14.0, 1.6);
+      pl.position.set(lx, ly, lz);
+      pl.castShadow = false;
+      group.add(pl);
+      pointLights.push(pl);
+    });
+
+    // Foco cálido hacia la Portada Pionera
+    if (layoutConfig.portada) {
+      const p = layoutConfig.portada;
+      const forward = new THREE.Vector3(Math.sin(p.rotY), 0, Math.cos(p.rotY));
+      const spotPos = new THREE.Vector3(p.pos[0], 2.2, p.pos[2]).addScaledVector(forward, 2.2);
+      const porticoLight = new THREE.PointLight(0xffe0a3, 0.0, 13.0, 1.5);
+      porticoLight.position.copy(spotPos);
+      porticoLight.castShadow = false;
+      group.add(porticoLight);
+      pointLights.push(porticoLight);
+    }
+
+    setLucesNocturnasMode(currentMode);
+  }
+
+  function setLucesNocturnasMode(mode) {
+    currentMode = mode;
+    if (mode === 'night') {
+      bulbMat.emissiveIntensity = 3.0;
+      pointLights.forEach((l, idx) => {
+        l.intensity = idx === 0 ? 4.2 : 3.2;
+      });
+    } else if (mode === 'sunset') {
+      bulbMat.emissiveIntensity = 1.4;
+      pointLights.forEach(l => {
+        l.intensity = 1.1;
+      });
+    } else {
+      bulbMat.emissiveIntensity = 0.0;
+      pointLights.forEach(l => {
+        l.intensity = 0.0;
+      });
+    }
+  }
+
+  return {
+    lucesNocturnasGroup: group,
+    updateLucesNocturnas,
+    setLucesNocturnasMode
+  };
 }

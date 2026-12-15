@@ -1,17 +1,20 @@
 import * as THREE from 'three';
 
 /**
- * Gestiona la interfaz de usuario (HUD), animaciones suaves de cámara,
- * toggles de capas, inspector técnico de objetos y el colapso del panel lateral.
+ * Gestiona la interfaz de usuario (HUD), cambio dinámico entre los 3 escenarios,
+ * animaciones suaves de cámara, toggles de capas e inspector técnico.
  */
 export function setupHUD({
   camera,
   controls,
-  toldoSubGroup,
-  cotasGroup,
+  layoutManager,
+  cotasController,
   zonesGroup,
-  banderasGroup,
-  lightsController
+  environmentController,
+  lightsController,
+  postProcessing,
+  requestShadowUpdate,
+  cinematicController
 }) {
   const cameraAnim = {
     active: false,
@@ -20,38 +23,25 @@ export function setupHUD({
     startTarget: new THREE.Vector3(),
     endTarget: new THREE.Vector3(),
     startTime: 0,
-    duration: 1200
+    duration: 1100
   };
 
-  const presets = {
-    iso: {
-      pos: new THREE.Vector3(20, 18, 20),
-      target: new THREE.Vector3(0, 0, 0)
-    },
-    top: {
-      pos: new THREE.Vector3(0, 30, 0.001),
-      target: new THREE.Vector3(0, 0, 0)
-    },
-    front: {
-      pos: new THREE.Vector3(0, 3.2, 16.5),
-      target: new THREE.Vector3(0, 1.8, 8.8)
-    },
-    formacion: {
-      pos: new THREE.Vector3(0, 1.8, 1.5),
-      target: new THREE.Vector3(0, 2.0, 8.2)
-    },
-    patio: {
-      pos: new THREE.Vector3(0, 2.2, -6.5),
-      target: new THREE.Vector3(0, 1.6, 3.0)
-    },
-    inside: {
-      pos: new THREE.Vector3(-8.75, 0.65, 3.6),
-      target: new THREE.Vector3(-5.5, 0.75, 3.6)
-    }
-  };
+  function getPresets() {
+    const layout = layoutManager?.getActiveLayout();
+    const cams = layout?.cameras;
+    if (!cams) return {};
+    return {
+      iso: { pos: new THREE.Vector3(...cams.iso.pos), target: new THREE.Vector3(...cams.iso.target) },
+      top: { pos: new THREE.Vector3(...cams.top.pos), target: new THREE.Vector3(...cams.top.target) },
+      front: { pos: new THREE.Vector3(...cams.front.pos), target: new THREE.Vector3(...cams.front.target) },
+      formacion: { pos: new THREE.Vector3(...cams.formacion.pos), target: new THREE.Vector3(...cams.formacion.target) },
+      patio: { pos: new THREE.Vector3(...cams.patio.pos), target: new THREE.Vector3(...cams.patio.target) },
+      inside: { pos: new THREE.Vector3(...cams.inside.pos), target: new THREE.Vector3(...cams.inside.target) }
+    };
+  }
 
   function transitionTo(presetKey) {
-    const p = presets[presetKey];
+    const p = getPresets()[presetKey];
     if (!p) return;
 
     cameraAnim.startPos.copy(camera.position);
@@ -72,7 +62,6 @@ export function setupHUD({
       insideBar?.classList.add('hidden');
     }
 
-    // En pantallas pequeñas, colapsar el menú al seleccionar una vista para ver el modelo
     if (window.innerWidth <= 768) {
       toggleSidebar(false);
     }
@@ -94,6 +83,24 @@ export function setupHUD({
     }
   }
 
+  // Selector de las 3 Opciones de Distribución
+  const headerActiveOption = document.getElementById('header-active-option');
+  document.querySelectorAll('.btn-scenario').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const scenarioId = btn.dataset.scenario;
+      if (!scenarioId || scenarioId === layoutManager.getActiveId()) return;
+
+      document.querySelectorAll('.btn-scenario').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+
+      const cfg = layoutManager.setScenario(scenarioId);
+      if (headerActiveOption && cfg?.shortLabel) {
+        headerActiveOption.textContent = cfg.shortLabel;
+      }
+      transitionTo('iso');
+    });
+  });
+
   // Conectar botones de cámara
   document.getElementById('view-iso')?.addEventListener('click', () => transitionTo('iso'));
   document.getElementById('view-top')?.addEventListener('click', () => transitionTo('top'));
@@ -103,33 +110,26 @@ export function setupHUD({
   document.getElementById('view-inside')?.addEventListener('click', () => transitionTo('inside'));
   document.getElementById('btn-exit-inside')?.addEventListener('click', () => transitionTo('iso'));
 
-  // ==========================================
-  // AUTO-ROTACIÓN (MODO PRESENTACIÓN)
-  // ==========================================
+  // Auto-rotación
   controls.autoRotate = false;
-  controls.autoRotateSpeed = 5.0;
+  controls.autoRotateSpeed = 3.2;
 
   const btnAutoRotate = document.getElementById('btn-autorotate');
   function toggleAutoRotate(forceState) {
     const newState = forceState !== undefined ? forceState : !controls.autoRotate;
     controls.autoRotate = newState;
-    if (newState) {
-      btnAutoRotate?.classList.add('active');
-    } else {
-      btnAutoRotate?.classList.remove('active');
-    }
+    btnAutoRotate?.classList.toggle('active', newState);
   }
 
   btnAutoRotate?.addEventListener('click', () => toggleAutoRotate());
 
-  // Pausar auto-rotación si el usuario manipula la cámara manualmente
   controls.addEventListener('start', () => {
+    cameraAnim.active = false;
     if (controls.autoRotate) {
       toggleAutoRotate(false);
     }
   });
 
-  // Atajo de teclado: Barra espaciadora para alternar auto-rotación
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Space' && e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') {
       e.preventDefault();
@@ -137,9 +137,7 @@ export function setupHUD({
     }
   });
 
-  // ==========================================
-  // PANTALLA COMPLETA (FULLSCREEN)
-  // ==========================================
+  // Pantalla completa
   const btnFullscreen = document.getElementById('btn-fullscreen');
   function updateFullscreenBtn() {
     const isFs = !!document.fullscreenElement;
@@ -147,11 +145,7 @@ export function setupHUD({
       btnFullscreen.innerHTML = isFs
         ? '<span class="fs-icon">✕</span><span class="fs-text"> Salir</span>'
         : '<span class="fs-icon">⛶</span><span class="fs-text"> Pantalla Completa</span>';
-      if (isFs) {
-        btnFullscreen.classList.add('active');
-      } else {
-        btnFullscreen.classList.remove('active');
-      }
+      btnFullscreen.classList.toggle('active', isFs);
     }
   }
 
@@ -162,12 +156,9 @@ export function setupHUD({
       document.exitFullscreen().catch(() => {});
     }
   });
-
   document.addEventListener('fullscreenchange', updateFullscreenBtn);
 
-  // ==========================================
-  // COLAPSO / OCULTAMIENTO DEL PANEL LATERAL
-  // ==========================================
+  // Colapso del panel lateral
   const sidebar = document.getElementById('hud-sidebar');
   const btnToggleSidebar = document.getElementById('btn-toggle-sidebar');
   const btnOpenSidebar = document.getElementById('btn-open-sidebar');
@@ -191,7 +182,6 @@ export function setupHUD({
   btnOpenSidebar?.addEventListener('click', () => toggleSidebar(true));
   sidebarBackdrop?.addEventListener('click', () => toggleSidebar(false));
 
-  // En celulares, iniciar con el menú oculto para no tapar la vista 3D
   if (window.innerWidth <= 768) {
     toggleSidebar(false);
   }
@@ -203,45 +193,33 @@ export function setupHUD({
     }
   });
 
-  // Conectar Toggles de Capas
-  const toggleToldo = document.getElementById('toggle-toldo');
-  if (toggleToldo && toldoSubGroup) {
-    toggleToldo.addEventListener('change', (e) => {
-      toldoSubGroup.visible = e.target.checked;
-    });
-  }
+  // Toggles de Capas y Entorno (sin toldo)
+  document.getElementById('toggle-vegetacion')?.addEventListener('change', (e) => {
+    environmentController?.setVegetationVisible(e.target.checked);
+    requestShadowUpdate?.();
+  });
 
-  const toggleCotas = document.getElementById('toggle-cotas');
-  if (toggleCotas && cotasGroup) {
-    toggleCotas.addEventListener('change', (e) => {
-      cotasGroup.visible = e.target.checked;
-    });
-  }
+  document.getElementById('toggle-cotas')?.addEventListener('change', (e) => {
+    if (cotasController?.cotasGroup) {
+      cotasController.cotasGroup.visible = e.target.checked;
+    }
+  });
 
-  const toggleZonas = document.getElementById('toggle-zonas');
-  if (toggleZonas && zonesGroup) {
-    toggleZonas.addEventListener('change', (e) => {
+  document.getElementById('toggle-zonas')?.addEventListener('change', (e) => {
+    if (zonesGroup) {
       zonesGroup.visible = e.target.checked;
-    });
-  }
+    }
+  });
 
-  const toggleRotulos = document.getElementById('toggle-rotulos');
-  if (toggleRotulos && cotasGroup) {
-    toggleRotulos.addEventListener('change', (e) => {
-      cotasGroup.traverse(child => {
-        if (child.isSprite) child.visible = e.target.checked;
-      });
-    });
-  }
+  document.getElementById('toggle-rotulos')?.addEventListener('change', (e) => {
+    cotasController?.setRotulosVisible(e.target.checked);
+  });
 
-  const toggleBanderas = document.getElementById('toggle-banderas');
-  if (toggleBanderas && banderasGroup) {
-    toggleBanderas.addEventListener('change', (e) => {
-      banderasGroup.visible = e.target.checked;
-    });
-  }
+  document.getElementById('toggle-banderas')?.addEventListener('change', (e) => {
+    layoutManager?.setBanderasVisible(e.target.checked);
+  });
 
-  // Conectar Selector de Tiempo
+  // Selector de Tiempo (Día / Atardecer / Noche)
   const timeBtns = {
     day: document.getElementById('btn-time-day'),
     sunset: document.getElementById('btn-time-sunset'),
@@ -256,20 +234,17 @@ export function setupHUD({
     });
   });
 
-  // Conectar Modal / Inspector Card
+  // Inspector por clic
   const card = document.getElementById('inspector-card');
   const cardClose = document.getElementById('card-close');
   const cardTitle = document.getElementById('card-title');
   const cardCat = document.getElementById('card-category');
   const cardSpecs = document.getElementById('card-specs');
 
-  cardClose?.addEventListener('click', () => {
-    card.classList.add('hidden');
-  });
+  cardClose?.addEventListener('click', () => card?.classList.add('hidden'));
 
   function showInspector(data) {
     if (!data || !card) return;
-
     cardTitle.textContent = data.title || 'Elemento';
     cardCat.textContent = data.category || 'Zona';
 
@@ -285,13 +260,10 @@ export function setupHUD({
         cardSpecs.appendChild(box);
       });
     }
-
     card.classList.remove('hidden');
   }
 
-  // ==========================================
-  // MODAL UNIFICADO (PLANIFICACIÓN, MATERIALES, DISTRIBUCIÓN)
-  // ==========================================
+  // Modal Unificado
   const modalBackdrop = document.getElementById('info-modal-backdrop');
   const btnCloseModal = document.getElementById('btn-close-modal');
 
@@ -300,19 +272,10 @@ export function setupHUD({
     modalBackdrop.classList.remove('hidden');
 
     document.querySelectorAll('.modal-tab-btn').forEach(btn => {
-      if (btn.dataset.tab === tabId) {
-        btn.classList.add('active');
-      } else {
-        btn.classList.remove('active');
-      }
+      btn.classList.toggle('active', btn.dataset.tab === tabId);
     });
-
     document.querySelectorAll('.modal-tab-content').forEach(content => {
-      if (content.id === tabId) {
-        content.classList.add('active');
-      } else {
-        content.classList.remove('active');
-      }
+      content.classList.toggle('active', content.id === tabId);
     });
   }
 
@@ -320,38 +283,63 @@ export function setupHUD({
     modalBackdrop?.classList.add('hidden');
   }
 
-  document.getElementById('btn-open-planificacion')?.addEventListener('click', () => {
-    openModalTab('tab-planificacion');
-  });
-
-  document.getElementById('btn-open-materiales')?.addEventListener('click', () => {
-    openModalTab('tab-materiales');
-  });
-
-  document.getElementById('btn-open-distribucion')?.addEventListener('click', () => {
-    openModalTab('tab-distribucion');
-  });
-
+  document.getElementById('btn-open-planificacion')?.addEventListener('click', () => openModalTab('tab-planificacion'));
+  document.getElementById('btn-open-materiales')?.addEventListener('click', () => openModalTab('tab-materiales'));
+  document.getElementById('btn-open-distribucion')?.addEventListener('click', () => openModalTab('tab-distribucion'));
   btnCloseModal?.addEventListener('click', closeModal);
 
   modalBackdrop?.addEventListener('click', (e) => {
-    if (e.target === modalBackdrop) {
-      closeModal();
-    }
+    if (e.target === modalBackdrop) closeModal();
   });
 
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      closeModal();
-    }
+    if (e.key === 'Escape') closeModal();
   });
 
   document.querySelectorAll('.modal-tab-btn').forEach(btn => {
     btn.addEventListener('click', () => {
-      const targetTab = btn.dataset.tab;
-      if (targetTab) openModalTab(targetTab);
+      if (btn.dataset.tab) openModalTab(btn.dataset.tab);
     });
   });
+
+  // Video y Vuelo Dron
+  const btnDrone = document.getElementById('btn-drone-flight');
+  const btnCapture = document.getElementById('btn-capture-png');
+  const btnRecord = document.getElementById('btn-record-webm');
+
+  btnDrone?.addEventListener('click', () => {
+    cameraAnim.active = false;
+    cinematicController?.toggleDrone();
+  });
+  btnCapture?.addEventListener('click', () => cinematicController?.captureCleanPNG());
+  btnRecord?.addEventListener('click', () => {
+    cameraAnim.active = false;
+    cinematicController?.startVideoRecording();
+  });
+
+  cinematicController?.onStateChange((state) => {
+    if (btnDrone) {
+      btnDrone.classList.toggle('active', state === 'drone');
+      btnDrone.textContent = state === 'drone' ? 'Detener Vuelo Dron' : 'Vuelo Dron';
+    }
+    if (btnRecord) {
+      btnRecord.classList.toggle('active', state === 'recording');
+      btnRecord.textContent = state === 'recording' ? 'Grabando (14s)...' : 'Grabar Video';
+    }
+  });
+
+  // Calidad Visual: Rápido / Alto
+  const btnQualityFast = document.getElementById('btn-quality-fast');
+  const btnQualityHigh = document.getElementById('btn-quality-high');
+  function applyQualityMode(mode) {
+    btnQualityFast?.classList.toggle('active', mode === 'fast');
+    btnQualityHigh?.classList.toggle('active', mode === 'high');
+    postProcessing?.setQualityMode(mode);
+    lightsController?.setShadowQuality(mode);
+    requestShadowUpdate?.();
+  }
+  btnQualityFast?.addEventListener('click', () => applyQualityMode('fast'));
+  btnQualityHigh?.addEventListener('click', () => applyQualityMode('high'));
 
   return { updateCameraAnimation, transitionTo, showInspector, openModalTab, closeModal };
 }

@@ -157,15 +157,21 @@ body {
 
 .header-badges {
   display: flex;
-  gap: 6px;
-  margin-top: 2px;
-  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 3px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.header-badges::-webkit-scrollbar {
+  display: none;
 }
 
 .badge {
-  font-size: 0.7rem;
+  font-size: 0.67rem;
   font-weight: 600;
-  padding: 2px 7px;
+  padding: 2px 6px;
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.08);
   color: var(--text-muted);
@@ -285,7 +291,7 @@ body {
 /* Sidebar Controls */
 .hud-sidebar {
   position: absolute;
-  top: 86px;
+  top: 90px;
   left: 14px;
   width: 310px;
   max-height: calc(100vh - 140px);
@@ -1457,4 +1463,99 @@ body {
     font-size: 0.72rem;
   }
 }
+
+/* ==========================================
+   SELECTOR DE ESCENARIOS Y VIDEO IA
+   ========================================== */
+.scenario-selector {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.btn-scenario {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  padding: 8px 10px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: #cbd5e1;
+  transition: all 0.18s ease;
+}
+
+.btn-scenario strong {
+  font-size: 0.76rem;
+  color: #f8fafc;
+}
+
+.btn-scenario span {
+  font-size: 0.66rem;
+  color: #94a3b8;
+  line-height: 1.25;
+}
+
+.btn-scenario:hover {
+  background: rgba(56, 189, 248, 0.12);
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+.btn-scenario.active {
+  background: linear-gradient(135deg, rgba(26, 58, 143, 0.55), rgba(26, 122, 63, 0.35));
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.25);
+}
+
+.btn-scenario.active strong {
+  color: #fde047;
+}
+
+.video-actions-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.btn-video {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #e2e8f0;
+  border-radius: 7px;
+  padding: 7px 8px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  text-align: center;
+}
+
+.btn-video:hover {
+  background: rgba(56, 189, 248, 0.2);
+  border-color: #38bdf8;
+  color: #ffffff;
+}
+
+.btn-video.active {
+  background: rgba(220, 38, 38, 0.32);
+  border-color: #ef4444;
+  color: #fecaca;
+}
+
+.btn-video.full-span {
+  grid-column: 1 / -1;
+}
+
+body.hud-capture-hidden .hud-header,
+body.hud-capture-hidden .hud-sidebar,
+body.hud-capture-hidden .hud-footer,
+body.hud-capture-hidden .inspector-card,
+body.hud-capture-hidden .btn-open-sidebar,
+body.hud-capture-hidden .inside-mode-bar {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
 
